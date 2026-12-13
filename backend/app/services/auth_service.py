@@ -200,7 +200,11 @@ async def rotate_refresh_token(
         )
 
     token_digest = hash_token(raw_refresh_token)
-    result = await db.execute(select(RefreshToken).where(RefreshToken.token_hash == token_digest))
+    result = await db.execute(
+        select(RefreshToken)
+        .where(RefreshToken.token_hash == token_digest)
+        .with_for_update()
+    )
     token_row = result.scalar_one_or_none()
 
     now = datetime.now(UTC)

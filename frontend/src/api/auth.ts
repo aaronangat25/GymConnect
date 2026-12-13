@@ -38,10 +38,17 @@ export async function registerUser(
   });
 }
 
+let inFlightRefreshPromise: Promise<AuthTokenResponse> | null = null;
+
 export async function refreshSession(): Promise<AuthTokenResponse> {
-  return apiRequest("/auth/refresh", authTokenResponseSchema, {
-    method: "POST",
-  });
+  if (!inFlightRefreshPromise) {
+    inFlightRefreshPromise = apiRequest("/auth/refresh", authTokenResponseSchema, {
+      method: "POST",
+    }).finally(() => {
+      inFlightRefreshPromise = null;
+    });
+  }
+  return inFlightRefreshPromise;
 }
 
 export async function logoutUser(): Promise<LogoutResponse> {

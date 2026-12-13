@@ -14,6 +14,7 @@ from app.models.core import Branch, User
 from app.models.enums import (
     MembershipStatus,
     OrderStatus,
+    OrderType,
     PaymentRefType,
     PaymentStatus,
     UserRole,
@@ -32,6 +33,7 @@ from app.schemas.payments import (
     SimulatePaymentWebhookResponse,
 )
 from app.services.audit_service import write_audit_log
+from app.services.commerce_service import restore_order_inventory
 
 
 async def process_simulated_webhook(
@@ -127,6 +129,17 @@ async def process_simulated_webhook(
             if membership is not None and membership.status == MembershipStatus.PENDING:
                 membership.status = MembershipStatus.CANCELLED
             activated_membership = membership
+        elif payment.reference_type == PaymentRefType.ORDER:
+            order = (
+                await db.execute(
+                    select(Order)
+                    .where(Order.id == payment.reference_id)
+                    .with_for_update()
+                )
+            ).scalar_one_or_none()
+            if order is not None and order.order_status == OrderStatus.PENDING:
+                await restore_order_inventory(db, order)
+                order.order_status = OrderStatus.CANCELLED
 
         if payment.user_id is not None:
             db.add(
@@ -251,6 +264,22 @@ async def process_simulated_webhook(
             ).scalar_one_or_none()
             if order is not None and order.order_status == OrderStatus.PENDING:
                 order.order_status = OrderStatus.PAID
+                order.expires_at = None
+                if payment.user_id is not None:
+                    db.add(
+                        Notification(
+                            user_id=payment.user_id,
+                            branch_id=payment.branch_id,
+                            channel="in_app",
+                            type="order_paid",
+                            title=f"Order Paid & Confirmed — {order.order_code}",
+                            body=(
+                                f"Payment {payment.receipt_number} confirmed. "
+                                "Branch inventory staff are preparing your pickup order."
+                            ),
+                            sent_at=now,
+                        )
+                    )
 
         write_audit_log(
             db,
@@ -351,7 +380,7 @@ async def get_payment_receipt(
                 end_date=membership.end_date,
                 status=membership.status,
             )
-    elif payment.reference_type == PaymentRefType.ORDER:
+    elif payment.reference_type in {PaymentRefType.ORDER, PaymentRefType.POS_BUNDLE}:
         order_rows = (
             await db.execute(
                 select(OrderItem, Product)
@@ -503,6 +532,20 @@ async def decide_payment_approval(
         if payment.status == PaymentStatus.PENDING:
             payment.status = PaymentStatus.PAID
             payment.paid_at = now
+            if payment.reference_type in {PaymentRefType.ORDER, PaymentRefType.POS_BUNDLE}:
+                linked_order = (
+                    await db.execute(
+                        select(Order)
+                        .where(Order.id == payment.reference_id)
+                        .with_for_update()
+                    )
+                ).scalar_one_or_none()
+                if linked_order is not None and linked_order.order_status == OrderStatus.PENDING:
+                    linked_order.order_status = (
+                        OrderStatus.COMPLETED
+                        if linked_order.order_type == OrderType.POS_COUNTER
+                        else OrderStatus.PAID
+                    )
         elif payment.status == PaymentStatus.PAID:
             payment.status = PaymentStatus.REFUNDED
         else:
@@ -521,6 +564,17 @@ async def decide_payment_approval(
             )
         if payment.status == PaymentStatus.PENDING:
             payment.status = PaymentStatus.FAILED
+            if payment.reference_type in {PaymentRefType.ORDER, PaymentRefType.POS_BUNDLE}:
+                linked_order = (
+                    await db.execute(
+                        select(Order)
+                        .where(Order.id == payment.reference_id)
+                        .with_for_update()
+                    )
+                ).scalar_one_or_none()
+                if linked_order is not None and linked_order.order_status == OrderStatus.PENDING:
+                    await restore_order_inventory(db, linked_order)
+                    linked_order.order_status = OrderStatus.CANCELLED
         payment.approved_by = current_user.id
 
     write_audit_log(

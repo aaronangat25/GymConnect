@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -8,13 +8,14 @@ from sqlalchemy.orm import selectinload
 
 from app.core.dependencies import require_branch_scope
 from app.core.errors import AppError
-from app.core.security import sign_payment_webhook
+from app.core.security import hash_token, sign_payment_webhook
 from app.models.commerce import Payment
 from app.models.core import Branch, User
 from app.models.enums import (
     AccessScope,
     FreezeStatus,
     MembershipStatus,
+    PaymentMethod,
     PaymentRefType,
     PaymentStatus,
     UserRole,
@@ -34,8 +35,11 @@ from app.schemas.memberships import (
     PaymentHistoryItem,
     SubscribeRequest,
     SubscribeResponse,
+    WalkInCreateRequest,
+    WalkInIssueResponse,
 )
 from app.services.audit_service import write_audit_log
+from app.services.qr_service import build_signed_qr_token, manila_end_of_day_utc
 
 
 def _freeze_days(start_date: date, end_date: date) -> int:
@@ -616,3 +620,135 @@ async def decide_membership_freeze(
     await db.commit()
     await db.refresh(freeze)
     return _to_freeze_response(freeze)
+
+
+async def issue_walk_in_pass(
+    db: AsyncSession,
+    current_user: User,
+    payload: WalkInCreateRequest,
+    *,
+    ip_address: str | None = None,
+) -> WalkInIssueResponse:
+    scoped_branch_id = require_branch_scope(current_user, payload.branch_id)
+    if scoped_branch_id is None:
+        raise AppError(
+            status_code=400,
+            code="BRANCH_REQUIRED",
+            message="Specify branch_id when issuing a walk-in pass as super admin.",
+        )
+
+    branch = await db.scalar(
+        select(Branch).where(Branch.id == scoped_branch_id, Branch.is_active.is_(True))
+    )
+    if branch is None:
+        raise AppError(
+            status_code=404,
+            code="BRANCH_NOT_FOUND",
+            message="Selected branch was not found or is inactive.",
+        )
+
+    walk_in_plan = await db.scalar(
+        select(MembershipPlan).where(
+            MembershipPlan.is_walk_in.is_(True),
+            MembershipPlan.is_active.is_(True),
+        )
+    )
+    if walk_in_plan is None:
+        raise AppError(
+            status_code=404,
+            code="PLAN_NOT_FOUND",
+            message="No active walk-in pass plan is configured.",
+        )
+
+    cash_tendered = (
+        payload.cash_tendered_php
+        if payload.cash_tendered_php is not None
+        else walk_in_plan.price_php
+    )
+    if cash_tendered < walk_in_plan.price_php:
+        raise AppError(
+            status_code=400,
+            code="INSUFFICIENT_CASH",
+            message="Cash tendered is less than the walk-in pass amount.",
+            details={
+                "amount_due_php": str(walk_in_plan.price_php),
+                "cash_tendered_php": str(cash_tendered),
+            },
+        )
+
+    change_due = (cash_tendered - walk_in_plan.price_php).quantize(Decimal("0.01"))
+    now = datetime.now(UTC)
+    manila_today = now.astimezone(timezone(timedelta(hours=8))).date()
+    qr_expires_at = manila_end_of_day_utc(now)
+
+    membership = Membership(
+        user_id=None,
+        plan_id=walk_in_plan.id,
+        home_branch_id=branch.id,
+        client_name=payload.client_name,
+        client_contact=payload.client_contact,
+        start_date=manila_today,
+        end_date=manila_today,
+        status=MembershipStatus.ACTIVE,
+        is_inside=False,
+    )
+    db.add(membership)
+    await db.flush()
+
+    qr_token = build_signed_qr_token(membership.id, qr_expires_at)
+    membership.current_qr_token = hash_token(qr_token)
+    membership.qr_expires_at = qr_expires_at
+
+    receipt_number = f"RCP-IP-{manila_today.year}-{uuid4().hex[:8].upper()}"
+    payment = Payment(
+        receipt_number=receipt_number,
+        branch_id=branch.id,
+        user_id=None,
+        reference_type=PaymentRefType.MEMBERSHIP,
+        reference_id=membership.id,
+        amount_php=walk_in_plan.price_php,
+        discount_amount_php=Decimal("0.00"),
+        approved_by=current_user.id,
+        payment_method=PaymentMethod.CASH,
+        gateway_ref=f"WALKIN-{uuid4().hex[:8].upper()}",
+        status=PaymentStatus.PAID,
+        paid_at=now,
+    )
+    db.add(payment)
+    await db.flush()
+
+    write_audit_log(
+        db,
+        actor_id=current_user.id,
+        branch_id=branch.id,
+        action="WALK_IN_PASS_ISSUED",
+        target_table="memberships",
+        target_id=str(membership.id),
+        old_value=None,
+        new_value={
+            "client_name": payload.client_name,
+            "plan_code": walk_in_plan.code,
+            "amount_php": str(walk_in_plan.price_php),
+            "receipt_number": receipt_number,
+        },
+        ip_address=ip_address,
+    )
+
+    await db.commit()
+
+    return WalkInIssueResponse(
+        membership_id=membership.id,
+        payment_id=payment.id,
+        receipt_number=receipt_number,
+        client_name=payload.client_name,
+        client_contact=payload.client_contact,
+        branch_id=branch.id,
+        branch_name=branch.name,
+        plan_name=walk_in_plan.name,
+        amount_php=walk_in_plan.price_php,
+        cash_tendered_php=cash_tendered.quantize(Decimal("0.01")),
+        change_due_php=change_due,
+        qr_token=qr_token,
+        qr_expires_at=qr_expires_at,
+        issued_at=now,
+    )

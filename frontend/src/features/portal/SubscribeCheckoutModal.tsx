@@ -167,8 +167,7 @@ export function SubscribeCheckoutModal({
         if (!submitting) onClose();
       }}
       eyebrow="(Online Membership Checkout)"
-      title="Select your plan"
-      editorialTitleSuffix="& pay online."
+      title="Select your plan & pay online"
       subtitle="Choose your club tier, home branch, and preferred payment wallet. Renewals extend automatically from your current expiration date."
       maxWidthClass="max-w-2xl"
     >

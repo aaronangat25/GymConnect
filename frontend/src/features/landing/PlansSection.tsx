@@ -132,6 +132,7 @@ export function PlansSection({ plans, loading, onSelectPlan }: PlansSectionProps
                 plan.price_php / Math.max(1, plan.duration_days / 30),
               );
               const isFeatured = plan.duration_days === 90 || plan.duration_days === 365;
+              const isPrimaryPlan = plan.duration_days === 90;
 
               return (
                 <RevealOnScroll
@@ -216,7 +217,7 @@ export function PlansSection({ plans, loading, onSelectPlan }: PlansSectionProps
 
                       <div className="mt-8 pt-2">
                         <PillButton
-                          variant="dark"
+                          variant={isPrimaryPlan ? "accent" : "dark"}
                           onClick={() => onSelectPlan(plan)}
                           className="w-full justify-center sm:w-auto"
                         >

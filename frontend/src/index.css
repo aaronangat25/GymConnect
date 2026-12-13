@@ -41,6 +41,7 @@
     font-family: var(--font-sans);
     background-color: #0a0a0a;
     color: #111111;
+    overflow-x: clip;
     -webkit-font-smoothing: antialiased;
   }
 

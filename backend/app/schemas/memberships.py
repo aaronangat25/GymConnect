@@ -173,3 +173,43 @@ class PaginatedMemberLookupResponse(BaseModel):
     total: int
     page: int
     page_size: int
+
+
+class WalkInCreateRequest(BaseModel):
+    client_name: str = Field(min_length=2, max_length=120)
+    client_contact: str | None = Field(default=None, max_length=32)
+    branch_id: UUID | None = None
+    cash_tendered_php: Decimal | None = Field(default=None, ge=0)
+
+    @field_validator("client_name")
+    @classmethod
+    def clean_client_name(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 2:
+            raise ValueError("Guest name must be at least 2 characters.")
+        return cleaned
+
+    @field_validator("client_contact")
+    @classmethod
+    def clean_client_contact(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+
+class WalkInIssueResponse(BaseModel):
+    membership_id: UUID
+    payment_id: UUID
+    receipt_number: str
+    client_name: str
+    client_contact: str | None
+    branch_id: UUID
+    branch_name: str
+    plan_name: str
+    amount_php: Decimal
+    cash_tendered_php: Decimal
+    change_due_php: Decimal
+    qr_token: str
+    qr_expires_at: datetime
+    issued_at: datetime

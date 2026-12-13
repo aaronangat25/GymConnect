@@ -14,7 +14,7 @@ import {
   Star,
 } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import { ApiError } from "../../api/client";
 import {
@@ -47,17 +47,34 @@ import type { Branch, MembershipPlan } from "../../schemas/public";
 import { WorkspaceShell } from "../workspaces/WorkspaceShell";
 import { DigitalReceiptModal } from "./DigitalReceiptModal";
 import { FreezeRequestModal } from "./FreezeRequestModal";
+import { MemberCoachingTab } from "./MemberCoachingTab";
+import { MemberOrdersTab } from "./MemberOrdersTab";
+import { MemberQrPassCard } from "./MemberQrPassCard";
 import { SimulatedGatewayModal } from "./SimulatedGatewayModal";
 import { StatusBadge } from "./StatusBadge";
 import { SubscribeCheckoutModal } from "./SubscribeCheckoutModal";
 
-type PortalTabId = "overview" | "plans" | "notifications" | "feedback";
+export type PortalTabId =
+  | "overview"
+  | "plans"
+  | "coaching"
+  | "orders"
+  | "notifications"
+  | "feedback";
 
-export function MemberPortalPage() {
+export interface MemberPortalPageProps {
+  initialTab?: PortalTabId;
+}
+
+export function MemberPortalPage({ initialTab = "overview" }: MemberPortalPageProps) {
   const { user, accessToken, refreshProfile } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const [activeTab, setActiveTab] = useState<PortalTabId>("overview");
+  const [activeTab, setActiveTab] = useState<PortalTabId>(initialTab);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
   const [loading, setLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
@@ -398,6 +415,8 @@ export function MemberPortalPage() {
         navItems={[
           { id: "overview", label: "Membership & Receipts", phase: "Live" },
           { id: "plans", label: "Plans & Upgrade", phase: "Live" },
+          { id: "coaching", label: "Personal Coaching", phase: "Live" },
+          { id: "orders", label: "Pickup Orders", phase: "Live" },
           {
             id: "notifications",
             label: "Notifications Inbox",
@@ -408,7 +427,7 @@ export function MemberPortalPage() {
         ]}
         kpis={kpis}
         extraContent={
-          <div className="space-y-6">
+          <div className="min-w-0 space-y-6">
             {/* Supportive Feedback Banner */}
             {bannerMessage ? (
               <div
@@ -456,12 +475,14 @@ export function MemberPortalPage() {
             <div
               role="tablist"
               aria-label="Member portal sections"
-              className="flex gap-2 overflow-x-auto pb-1 lg:hidden"
+              className="flex flex-wrap gap-2 lg:hidden"
             >
               {(
                 [
                   { id: "overview", label: "Overview" },
                   { id: "plans", label: "Plans" },
+                  { id: "coaching", label: "Coaching" },
+                  { id: "orders", label: "Orders" },
                   {
                     id: "notifications",
                     label:
@@ -478,7 +499,7 @@ export function MemberPortalPage() {
                   role="tab"
                   aria-selected={activeTab === tab.id}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`min-h-11 shrink-0 rounded-full px-4 py-2 text-xs font-medium transition ${
+                  className={`min-h-11 shrink-0 rounded-full px-3.5 py-2 text-xs font-medium transition ${
                     activeTab === tab.id
                       ? "bg-[#0A0A0A] text-white"
                       : "border border-[#E2E2DF] bg-white text-[#5F5F5C]"
@@ -499,6 +520,12 @@ export function MemberPortalPage() {
             {/* TAB 1: OVERVIEW */}
             {!loading && activeTab === "overview" ? (
               <div className="space-y-6">
+                <MemberQrPassCard
+                  membership={currentMembership}
+                  accessToken={accessToken}
+                  onPassUpdated={() => void loadPortalBundle()}
+                />
+
                 {/* Active / Current Membership Card */}
                 <section
                   aria-label="Current membership"
@@ -676,7 +703,7 @@ export function MemberPortalPage() {
                   {/* Payment History */}
                   <section
                     aria-label="Payment history"
-                    className="rounded-2xl border border-[#E2E2DF] bg-white p-6"
+                    className="min-w-0 rounded-2xl border border-[#E2E2DF] bg-white p-6"
                   >
                     <div className="flex items-center justify-between gap-2 border-b border-[#E2E2DF] pb-4">
                       <div>
@@ -743,7 +770,7 @@ export function MemberPortalPage() {
                   </section>
 
                   {/* Attendance & Freeze History */}
-                  <div className="space-y-6">
+                  <div className="min-w-0 space-y-6">
                     <section
                       aria-label="Recent check-ins"
                       className="rounded-2xl border border-[#E2E2DF] bg-white p-6"
@@ -858,8 +885,7 @@ export function MemberPortalPage() {
                         (Membership Catalog)
                       </p>
                       <h2 className="mt-1 text-2xl font-medium tracking-[-0.025em] text-[#111111]">
-                        Subscribe, renew, or{" "}
-                        <span className="font-editorial">upgrade clubs.</span>
+                        Subscribe, renew, or upgrade clubs.
                       </h2>
                     </div>
                     <span className="inline-flex items-center gap-1.5 text-xs text-[#5F5F5C]">
@@ -1006,6 +1032,36 @@ export function MemberPortalPage() {
               </div>
             ) : null}
 
+            {/* TAB: PERSONAL COACHING */}
+            {!loading && activeTab === "coaching" ? (
+              <MemberCoachingTab
+                accessToken={accessToken}
+                branches={branches}
+                onBooked={() => void loadPortalBundle()}
+              />
+            ) : null}
+
+            {/* TAB: PICKUP ORDERS */}
+            {!loading && activeTab === "orders" ? (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2E2DF] bg-white px-5 py-4">
+                  <p className="text-xs text-[#5F5F5C]">
+                    Need supplements or gear? Reserve branch stock online for counter pickup.
+                  </p>
+                  <Link
+                    to="/shop"
+                    className="inline-flex min-h-10 items-center rounded-full bg-[#FF5A1F] px-4 py-1.5 text-xs font-medium text-white transition hover:bg-[#E64B12]"
+                  >
+                    Open Pickup Shop
+                  </Link>
+                </div>
+                <MemberOrdersTab
+                  accessToken={accessToken}
+                  onViewReceipt={(paymentId) => setReceiptPaymentId(paymentId)}
+                />
+              </div>
+            ) : null}
+
             {/* TAB 3: NOTIFICATIONS INBOX */}
             {!loading && activeTab === "notifications" ? (
               <section
@@ -1017,8 +1073,8 @@ export function MemberPortalPage() {
                     <p className="text-xs text-[#5F5F5C]">(Inbox)</p>
                     <h2 className="mt-1 text-2xl font-medium tracking-[-0.025em] text-[#111111]">
                       Notifications{" "}
-                      <span className="font-editorial">
-                        ({unreadCount} unread).
+                      <span className="tabular-nums">
+                        ({unreadCount} unread)
                       </span>
                     </h2>
                   </div>

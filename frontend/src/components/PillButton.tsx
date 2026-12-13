@@ -2,7 +2,7 @@ import { ArrowRight } from "lucide-react";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { Link } from "react-router-dom";
 
-export type PillVariant = "light" | "dark";
+export type PillVariant = "light" | "dark" | "accent";
 
 const BASE_PILL_CLASSES =
   "group inline-flex min-h-11 items-center gap-3 rounded-full pl-2 pr-5 py-1.5 text-sm font-medium tracking-[-0.01em] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5A1F] focus-visible:ring-offset-2 disabled:opacity-50";
@@ -15,6 +15,11 @@ const VARIANT_CLASSES: Record<PillVariant, { container: string; badge: string }>
   dark: {
     container: "bg-[#0A0A0A] text-white hover:bg-[#222222] focus-visible:ring-offset-[#F4F4F2]",
     badge: "bg-white text-[#0A0A0A]",
+  },
+  accent: {
+    container:
+      "bg-[#FF5A1F] text-white shadow-[0_8px_24px_rgba(255,90,31,0.28)] hover:bg-[#E64B12] focus-visible:ring-offset-[#0A0A0A]",
+    badge: "bg-white text-[#FF5A1F]",
   },
 };
 

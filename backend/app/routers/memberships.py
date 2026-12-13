@@ -16,11 +16,14 @@ from app.schemas.memberships import (
     PaginatedMemberLookupResponse,
     SubscribeRequest,
     SubscribeResponse,
+    WalkInCreateRequest,
+    WalkInIssueResponse,
 )
 from app.services.membership_service import (
     create_subscription_checkout,
     decide_membership_freeze,
     get_customer_portal,
+    issue_walk_in_pass,
     list_membership_freezes,
     lookup_memberships,
     request_membership_freeze,
@@ -48,6 +51,32 @@ async def subscribe_plan(
     db: AsyncSession = Depends(get_db),
 ) -> SubscribeResponse:
     return await create_subscription_checkout(db, current_user, payload)
+
+
+@router.post(
+    "/walk-in",
+    response_model=WalkInIssueResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_walk_in_pass(
+    payload: WalkInCreateRequest,
+    request: Request,
+    current_user: User = Depends(
+        require_roles(
+            UserRole.FRONT_DESK,
+            UserRole.BRANCH_MANAGER,
+            UserRole.SUPER_ADMIN,
+        )
+    ),
+    db: AsyncSession = Depends(get_db),
+) -> WalkInIssueResponse:
+    ip_address = request.client.host if request.client else None
+    return await issue_walk_in_pass(
+        db,
+        current_user,
+        payload,
+        ip_address=ip_address,
+    )
 
 
 @router.get("/lookup", response_model=PaginatedMemberLookupResponse)

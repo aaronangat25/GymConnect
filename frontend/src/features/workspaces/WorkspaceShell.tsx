@@ -81,10 +81,10 @@ export function WorkspaceShell({
       : user?.branch_name ?? "No Home Branch Assigned";
 
   return (
-    <div className="min-h-screen bg-[#F5F5F4] text-[#111111]">
-      <div className="flex min-h-screen">
+    <div className="min-h-screen overflow-x-clip bg-[#F5F5F4] text-[#111111] lg:h-dvh lg:overflow-hidden">
+      <div className="flex min-h-screen lg:h-full">
         {/* Desktop Sidebar */}
-        <aside className="hidden w-68 shrink-0 flex-col border-r border-[#E2E2DF] bg-white lg:flex">
+        <aside className="hidden w-68 shrink-0 flex-col border-r border-[#E2E2DF] bg-white lg:flex lg:h-full lg:overflow-y-auto">
           <div className="border-b border-[#E2E2DF] px-6 py-5">
             <div className="flex items-center justify-between gap-2">
               <Link to="/" className="inline-flex items-center gap-2 text-[#111111]">
@@ -210,7 +210,7 @@ export function WorkspaceShell({
                   type="button"
                   onClick={() => setSidebarOpen(false)}
                   aria-label="Close workspace navigation"
-                  className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[#5F5F5C] hover:bg-[#F5F5F4]"
+                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#5F5F5C] hover:bg-[#F5F5F4]"
                 >
                   <X className="h-5 w-5" aria-hidden="true" />
                 </button>
@@ -300,20 +300,20 @@ export function WorkspaceShell({
         ) : null}
 
         {/* Main Workspace Canvas */}
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 flex-1 flex-col lg:h-full lg:overflow-y-auto">
           {/* Top Header */}
           <header className="sticky top-0 z-30 border-b border-[#E2E2DF] bg-white/95 backdrop-blur-sm">
-            <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 sm:px-8">
-              <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-8">
+              <div className="flex min-w-0 items-center gap-3">
                 <button
                   type="button"
                   onClick={() => setSidebarOpen(true)}
                   aria-label="Open workspace navigation"
-                  className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[#E2E2DF] text-[#111111] lg:hidden"
+                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#E2E2DF] text-[#111111] lg:hidden"
                 >
                   <Menu className="h-5 w-5" aria-hidden="true" />
                 </button>
-                <div>
+                <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2.5">
                     <h1 className="text-lg font-medium tracking-[-0.02em] text-[#111111]">
                       {workspaceTitle}
@@ -350,7 +350,7 @@ export function WorkspaceShell({
           </header>
 
           {/* Main Operational Content */}
-          <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-5 py-7 sm:px-8 sm:py-9">
+          <main className="mx-auto w-full min-w-0 max-w-6xl flex-1 space-y-6 px-4 py-6 sm:px-8 sm:py-9">
             {/* Session Verification Strip */}
             {showSessionBanner && user ? (
               <section
@@ -379,7 +379,7 @@ export function WorkspaceShell({
                 {kpis.map((kpi) => (
                   <div
                     key={kpi.label}
-                    className="rounded-2xl border border-[#E2E2DF] bg-white p-6"
+                    className="min-w-0 rounded-2xl border border-[#E2E2DF] bg-white p-6"
                   >
                     <p className="text-xs text-[#5F5F5C]">{kpi.label}</p>
                     <p className="mt-2.5 text-2xl font-semibold tracking-[-0.025em] text-[#111111] tabular-nums">
@@ -400,8 +400,7 @@ export function WorkspaceShell({
                   <div>
                     <p className="text-xs text-[#5F5F5C]">(Workflow Modules)</p>
                     <h2 className="mt-1.5 text-2xl font-medium tracking-[-0.025em] text-[#111111]">
-                      Scheduled Phase 3–6{" "}
-                      <span className="font-editorial">operational tools.</span>
+                      Scheduled Phase 3–6 operational tools.
                     </h2>
                   </div>
                   <span className="text-xs text-[#5F5F5C]">Phase 2 Auth &amp; RBAC shell active</span>
@@ -411,7 +410,7 @@ export function WorkspaceShell({
                   {roadmapModules.map((mod) => (
                     <article
                       key={mod.title}
-                      className="flex flex-col justify-between rounded-2xl border border-[#E2E2DF] bg-white p-6"
+                      className="flex min-w-0 flex-col justify-between rounded-2xl border border-[#E2E2DF] bg-white p-6"
                     >
                       <div>
                         <div className="flex flex-wrap items-center justify-between gap-2">
