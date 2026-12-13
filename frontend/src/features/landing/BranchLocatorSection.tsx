@@ -39,7 +39,7 @@ export function BranchLocatorSection({
           </div>
 
           <RevealOnScroll variant="fade-up" delayMs={80} className="shrink-0">
-            <PillButton variant="light" onClick={onJoinClub}>
+            <PillButton variant="accent" onClick={onJoinClub}>
               Join a club
             </PillButton>
           </RevealOnScroll>

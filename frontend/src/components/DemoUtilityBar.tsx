@@ -62,8 +62,7 @@ export function DemoResetModal({
         }
       }}
       eyebrow="(Demo Sandbox)"
-      title="Reset demo"
-      editorialTitleSuffix="environment?"
+      title="Reset demo environment?"
       subtitle="Restores all 4 IronPulse clubs, 6 role accounts, membership plans, coach schedules, and branch stock to the initial clean seed."
       surface={surface}
       maxWidthClass="max-w-md"

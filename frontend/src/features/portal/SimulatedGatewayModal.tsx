@@ -26,6 +26,8 @@ export interface SimulatedGatewayModalProps {
   planName: string;
   branchName: string;
   accessToken: string;
+  entityType?: "membership" | "order";
+  closeLabel?: string;
   onClose: () => void;
   onSuccess: (result: SimulatePaymentWebhookResponse) => void;
   onViewReceipt: (paymentId: string) => void;
@@ -58,6 +60,8 @@ export function SimulatedGatewayModal({
   planName,
   branchName,
   accessToken,
+  entityType = "membership",
+  closeLabel,
   onClose,
   onSuccess,
   onViewReceipt,
@@ -184,7 +188,9 @@ export function SimulatedGatewayModal({
                 <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
                 <div>
                   <p className="font-medium">
-                    Payment confirmed and membership activated.
+                    {entityType === "order"
+                      ? "Payment confirmed — pickup order sent to branch queue."
+                      : "Payment confirmed and membership activated."}
                   </p>
                   <p className="mt-1 text-xs opacity-90 tabular-nums">
                     Gateway Ref: {result.gateway_ref ?? "Confirmed"}
@@ -206,7 +212,7 @@ export function SimulatedGatewayModal({
                 View digital receipt
               </button>
               <PillButton variant="dark" onClick={onClose}>
-                Return to portal
+                {closeLabel ?? (entityType === "order" ? "Done" : "Return to portal")}
               </PillButton>
             </div>
           </div>
@@ -220,7 +226,9 @@ export function SimulatedGatewayModal({
                 <XCircle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
                 <div>
                   <p className="font-medium">
-                    Simulated payment failed — membership was cancelled.
+                    {entityType === "order"
+                      ? "Simulated payment failed — order cancelled and branch stock restored."
+                      : "Simulated payment failed — membership was cancelled."}
                   </p>
                   <p className="mt-1 text-xs opacity-90">
                     Gateway Ref: {result.gateway_ref ?? "Declined"} · No charge was
@@ -240,7 +248,11 @@ export function SimulatedGatewayModal({
           <div className="space-y-4">
             <p className="text-xs leading-relaxed text-[#5F5F5C]">
               Sandbox mode: choose an outcome below to dispatch the signed webhook
-              to FastAPI and verify atomic membership activation or failure handling.
+              to FastAPI and verify atomic{" "}
+              {entityType === "order"
+                ? "pickup order confirmation or stock restoration"
+                : "membership activation or failure handling"}
+              .
             </p>
 
             <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">

@@ -164,7 +164,7 @@ export function HeroSection() {
           </p>
 
           <div className="shrink-0">
-            <PillLink variant="light" href="#plans">
+            <PillLink variant="accent" href="#plans">
               Explore memberships
             </PillLink>
           </div>

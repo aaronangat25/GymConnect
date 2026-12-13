@@ -7,6 +7,7 @@ import {
   ShoppingBag,
 } from "lucide-react";
 import { type KeyboardEvent, useId } from "react";
+import { Link } from "react-router-dom";
 
 import { PillButton } from "../../components/PillButton";
 import { RevealOnScroll } from "../../components/RevealOnScroll";
@@ -342,6 +343,17 @@ export function CoachesAndGearSection({
                     </option>
                   ))}
                 </select>
+
+                <Link
+                  to={
+                    shopBranchId
+                      ? `/shop?branch_id=${encodeURIComponent(shopBranchId)}`
+                      : "/shop"
+                  }
+                  className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-full bg-[#FF5A1F] px-4 py-2 text-xs font-medium text-white transition hover:bg-[#E64B12]"
+                >
+                  Order for Pickup
+                </Link>
 
                 <div
                   role="group"

@@ -2,7 +2,9 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 
 import { AuthProvider } from "./context/AuthContext";
 import { AuthPage } from "./features/auth/AuthPage";
+import { KioskPage } from "./features/kiosk/KioskPage";
 import { LandingPage } from "./features/landing/LandingPage";
+import { ShopPage } from "./features/shop/ShopPage";
 import {
   AdminWorkspacePage,
   CoachWorkspacePage,
@@ -18,6 +20,7 @@ export function App() {
       <AuthProvider>
         <Routes>
           <Route path="/" element={<LandingPage />} />
+          <Route path="/shop" element={<ShopPage />} />
           <Route path="/login" element={<AuthPage mode="login" />} />
           <Route path="/register" element={<AuthPage mode="register" />} />
 
@@ -26,6 +29,22 @@ export function App() {
             element={
               <ProtectedRoute allowedRoles={["customer"]}>
                 <MemberPortalPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/portal/coaching"
+            element={
+              <ProtectedRoute allowedRoles={["customer"]}>
+                <MemberPortalPage initialTab="coaching" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/portal/orders"
+            element={
+              <ProtectedRoute allowedRoles={["customer"]}>
+                <MemberPortalPage initialTab="orders" />
               </ProtectedRoute>
             }
           />
@@ -42,6 +61,22 @@ export function App() {
             element={
               <ProtectedRoute allowedRoles={["front_desk", "branch_manager", "super_admin"]}>
                 <FrontDeskWorkspacePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/desk/pos"
+            element={
+              <ProtectedRoute allowedRoles={["front_desk", "branch_manager", "super_admin"]}>
+                <FrontDeskWorkspacePage initialTab="pos" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/kiosk"
+            element={
+              <ProtectedRoute allowedRoles={["front_desk", "branch_manager", "super_admin"]}>
+                <KioskPage />
               </ProtectedRoute>
             }
           />

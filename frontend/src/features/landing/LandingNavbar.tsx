@@ -156,7 +156,7 @@ export function LandingNavbar({
                 <button
                   type="button"
                   onClick={onOpenJoin}
-                  className="inline-flex min-h-11 items-center rounded-full bg-white px-3.5 py-2 text-xs font-medium text-[#111111] transition hover:bg-[#F4F4F2] sm:px-4"
+                  className="inline-flex min-h-11 items-center rounded-full bg-[#FF5A1F] px-3.5 py-2 text-xs font-medium text-white shadow-[0_6px_18px_rgba(255,90,31,0.28)] transition hover:bg-[#E64B12] sm:px-4"
                 >
                   Join club
                 </button>
@@ -169,7 +169,7 @@ export function LandingNavbar({
               aria-expanded={drawerOpen}
               aria-controls="ironpulse-nav-drawer"
               aria-label="Open navigation menu"
-              className="inline-flex h-11 w-11 flex-col items-center justify-center gap-1.5 rounded-full border border-white/15 bg-[#141414]/70 text-white backdrop-blur-md transition hover:border-white/35 hover:bg-[#141414] lg:hidden"
+              className="inline-flex h-11 w-11 shrink-0 flex-col items-center justify-center gap-1.5 rounded-full border border-white/15 bg-[#141414]/70 text-white backdrop-blur-md transition hover:border-white/35 hover:bg-[#141414] lg:hidden"
             >
               <span className="h-[1.5px] w-4 bg-white" aria-hidden="true" />
               <span className="h-[1.5px] w-4 bg-white" aria-hidden="true" />
@@ -218,7 +218,7 @@ export function LandingNavbar({
                   type="button"
                   onClick={() => setDrawerOpen(false)}
                   aria-label="Close navigation menu"
-                  className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-white/15 text-white/80 transition hover:border-white/35 hover:text-white"
+                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/15 text-white/80 transition hover:border-white/35 hover:text-white"
                 >
                   <X className="h-5 w-5" aria-hidden="true" />
                 </button>
@@ -288,7 +288,7 @@ export function LandingNavbar({
                       setDrawerOpen(false);
                       onOpenJoin();
                     }}
-                    className="inline-flex min-h-11 items-center justify-center rounded-full bg-white px-4 text-xs font-medium text-[#111111] transition hover:bg-[#F4F4F2]"
+                    className="inline-flex min-h-11 items-center justify-center rounded-full bg-[#FF5A1F] px-4 text-xs font-medium text-white shadow-[0_6px_18px_rgba(255,90,31,0.28)] transition hover:bg-[#E64B12]"
                   >
                     Join club
                   </button>

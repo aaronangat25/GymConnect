@@ -132,7 +132,7 @@ export function DigitalReceiptModal({
           </div>
 
           {/* Line Items */}
-          <div className="overflow-hidden rounded-2xl border border-[#E2E2DF]">
+          <div className="overflow-x-auto rounded-2xl border border-[#E2E2DF]">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-[#E2E2DF] bg-[#F5F5F4] text-xs text-[#5F5F5C]">
                 <tr>

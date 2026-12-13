@@ -297,7 +297,7 @@ export function ContactSection({
 
                 <button
                   type="submit"
-                  className="min-h-12 w-full rounded-full bg-[#0A0A0A] py-3.5 text-sm font-medium text-white transition hover:bg-[#222222]"
+                  className="min-h-12 w-full rounded-full bg-[#FF5A1F] py-3.5 text-sm font-medium text-white shadow-[0_8px_24px_rgba(255,90,31,0.24)] transition hover:bg-[#E64B12]"
                 >
                   Submit
                 </button>

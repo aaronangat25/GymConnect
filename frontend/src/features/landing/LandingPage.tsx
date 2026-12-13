@@ -211,7 +211,7 @@ export function LandingPage() {
   );
 
   return (
-    <div className="min-h-screen bg-[#0A0A0A] text-[#111111]">
+    <div className="min-h-screen overflow-x-clip bg-[#0A0A0A] text-[#111111]">
       <LandingNavbar
         onOpenSignIn={handleOpenSignIn}
         onOpenJoin={() => handleOpenJoin(null)}

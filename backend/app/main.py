@@ -6,10 +6,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
 from app.routers.auth import router as auth_router
+from app.routers.coaching import router as coaching_router
+from app.routers.commerce import router as commerce_router
 from app.routers.engagement import router as engagement_router
 from app.routers.memberships import router as memberships_router
 from app.routers.payments import router as payments_router
 from app.routers.public import router as public_router
+from app.routers.qr import router as qr_router
 from app.routers.system import router as system_router
 
 
@@ -45,6 +48,9 @@ def create_app() -> FastAPI:
     app.include_router(memberships_router, prefix=settings.api_v1_prefix)
     app.include_router(payments_router, prefix=settings.api_v1_prefix)
     app.include_router(engagement_router, prefix=settings.api_v1_prefix)
+    app.include_router(qr_router, prefix=settings.api_v1_prefix)
+    app.include_router(coaching_router, prefix=settings.api_v1_prefix)
+    app.include_router(commerce_router, prefix=settings.api_v1_prefix)
     return app
 
 

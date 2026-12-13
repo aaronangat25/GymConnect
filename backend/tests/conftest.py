@@ -10,6 +10,7 @@ from app.db.base import Base
 from app.db.session import get_db
 from app.main import create_app
 from app.routers.system import reset_demo_rate_limiter_for_tests
+from app.services.qr_service import reset_qr_rate_limiters_for_tests
 
 
 @pytest.fixture
@@ -43,6 +44,7 @@ async def client(
     monkeypatch.setenv("DEMO_MODE", "true")
     get_settings.cache_clear()
     reset_demo_rate_limiter_for_tests()
+    reset_qr_rate_limiters_for_tests()
 
     app = create_app()
 
@@ -58,3 +60,4 @@ async def client(
 
     get_settings.cache_clear()
     reset_demo_rate_limiter_for_tests()
+    reset_qr_rate_limiters_for_tests()

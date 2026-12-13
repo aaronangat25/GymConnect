@@ -132,8 +132,7 @@ export function FreezeRequestModal({
         if (!submitting) onClose();
       }}
       eyebrow="(Membership Freeze)"
-      title="Pause your"
-      editorialTitleSuffix="membership."
+      title="Pause your membership"
       subtitle="Once approved by your branch front desk or manager, your membership expiration extends automatically by the frozen days."
       maxWidthClass="max-w-lg"
     >
