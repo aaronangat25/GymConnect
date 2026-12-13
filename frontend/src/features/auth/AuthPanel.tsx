@@ -104,6 +104,10 @@ export function AuthPanel({
   function finishAuth(authenticatedUser: UserProfile): void {
     onAuthSuccess?.(authenticatedUser);
     if (redirectAfterAuth) {
+      if (authenticatedUser.role === "customer" && selectedPlan) {
+        navigate(`/portal?plan=${encodeURIComponent(selectedPlan.id)}`);
+        return;
+      }
       navigate(getRoleHomePath(authenticatedUser.role));
     }
   }

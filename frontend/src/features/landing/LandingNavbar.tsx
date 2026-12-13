@@ -1,9 +1,10 @@
-import { ArrowRight, ArrowUpRight, KeyRound, LogOut, RefreshCw, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ArrowUpRight, KeyRound, LogOut, RefreshCw, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../../context/AuthContext";
 import { getRoleHomePath, getRoleLabel } from "../../lib/format";
+import { usePrefersReducedMotion } from "../../lib/motion";
 
 export interface LandingNavbarProps {
   onOpenSignIn: (showDemo?: boolean) => void;
@@ -11,7 +12,7 @@ export interface LandingNavbarProps {
   onOpenResetDemo: () => void;
 }
 
-const DRAWER_LINKS = [
+const NAV_LINKS = [
   { href: "#about", label: "About", index: "01" },
   { href: "#locations", label: "Locations", index: "02" },
   { href: "#smart-access", label: "Smart Access", index: "03" },
@@ -27,17 +28,43 @@ export function LandingNavbar({
 }: LandingNavbarProps) {
   const { user, demoMode, logout } = useAuth();
   const navigate = useNavigate();
+  const reducedMotion = usePrefersReducedMotion();
+  const progressBarRef = useRef<HTMLDivElement | null>(null);
   const [scrolled, setScrolled] = useState<boolean>(false);
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
 
   useEffect(() => {
-    const onScroll = (): void => {
-      setScrolled(window.scrollY > 60);
+    let rafId = 0;
+
+    const updateScrollState = (): void => {
+      rafId = 0;
+      const scrollY = window.scrollY;
+      const isScrolled = scrollY > 60;
+      setScrolled((prev) => (prev === isScrolled ? prev : isScrolled));
+
+      if (!reducedMotion && progressBarRef.current) {
+        const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+        const ratio = maxScroll > 0 ? Math.min(1, Math.max(0, scrollY / maxScroll)) : 0;
+        progressBarRef.current.style.transform = `scaleX(${ratio.toFixed(4)})`;
+      }
     };
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
+
+    const scheduleUpdate = (): void => {
+      if (rafId !== 0) return;
+      rafId = window.requestAnimationFrame(updateScrollState);
+    };
+
+    updateScrollState();
+    window.addEventListener("scroll", scheduleUpdate, { passive: true });
+    window.addEventListener("resize", scheduleUpdate, { passive: true });
+    return () => {
+      if (rafId !== 0) {
+        window.cancelAnimationFrame(rafId);
+      }
+      window.removeEventListener("scroll", scheduleUpdate);
+      window.removeEventListener("resize", scheduleUpdate);
+    };
+  }, [reducedMotion]);
 
   useEffect(() => {
     if (!drawerOpen) return;
@@ -46,8 +73,17 @@ export function LandingNavbar({
         setDrawerOpen(false);
       }
     };
+    const onResize = (): void => {
+      if (window.innerWidth >= 1024) {
+        setDrawerOpen(false);
+      }
+    };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("resize", onResize, { passive: true });
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("resize", onResize);
+    };
   }, [drawerOpen]);
 
   async function handleLogout(): Promise<void> {
@@ -65,11 +101,11 @@ export function LandingNavbar({
             : "border-b border-transparent bg-transparent"
         }`}
       >
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-3.5 sm:px-8">
           {/* Left: Minimalist Geometric Mark + Mixed-Case Wordmark */}
           <a
             href="#top"
-            className="inline-flex min-h-11 items-center gap-2.5 text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5A1F]"
+            className="inline-flex min-h-11 shrink-0 items-center gap-2.5 text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5A1F]"
           >
             <span className="inline-flex items-end gap-[3px]" aria-hidden="true">
               <span className="h-4 w-[2.5px] rounded-full bg-white" />
@@ -80,26 +116,24 @@ export function LandingNavbar({
             </span>
           </a>
 
-          {/* Center (Desktop): Floating Dark Announcement Pill */}
-          <a
-            href="#locations"
-            className="group hidden items-center gap-2.5 rounded-full border border-white/10 bg-[#141414]/85 py-1.5 pl-2 pr-4 text-xs text-white/90 backdrop-blur-md transition hover:border-white/25 hover:bg-[#141414] lg:inline-flex"
-          >
-            <span className="rounded-full bg-[#FF5A1F] px-2 py-0.5 text-[10px] font-semibold tracking-[0.04em] text-white">
-              4 CLUBS
-            </span>
-            <span className="text-white/85">Bacoor, Alabang, Makati &amp; 24/7 BGC</span>
-            <ArrowRight
-              className="h-3.5 w-3.5 text-white/60 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-white"
-              aria-hidden="true"
-            />
-          </a>
+          {/* Center (Desktop): Direct Inline Primary Section Navigation */}
+          <nav aria-label="Primary" className="hidden items-center gap-1 lg:flex">
+            {NAV_LINKS.map((item) => (
+              <a
+                key={item.href}
+                href={item.href}
+                className="inline-flex min-h-11 items-center whitespace-nowrap rounded-full px-3.5 text-xs font-medium tracking-[-0.01em] text-white/75 transition-colors hover:bg-white/[0.07] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5A1F]"
+              >
+                {item.label}
+              </a>
+            ))}
+          </nav>
 
-          {/* Right: Subtle Sign In / Workspace + Minimalist Two-Line Menu Button */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          {/* Right: Auth / Workspace Actions + Mobile-Only Menu Trigger */}
+          <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
             {user ? (
               <>
-                <span className="hidden text-xs text-white/75 sm:inline">
+                <span className="hidden text-xs text-white/75 xl:inline">
                   {user.full_name}
                 </span>
                 <Link
@@ -111,13 +145,22 @@ export function LandingNavbar({
                 </Link>
               </>
             ) : (
-              <button
-                type="button"
-                onClick={() => onOpenSignIn(false)}
-                className="inline-flex min-h-11 items-center rounded-full px-4 py-2 text-xs font-medium text-white/85 transition hover:bg-white/10 hover:text-white"
-              >
-                Sign in
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => onOpenSignIn(false)}
+                  className="inline-flex min-h-11 items-center rounded-full px-3 py-2 text-xs font-medium text-white/85 transition hover:bg-white/10 hover:text-white sm:px-4"
+                >
+                  Sign in
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenJoin}
+                  className="inline-flex min-h-11 items-center rounded-full bg-white px-3.5 py-2 text-xs font-medium text-[#111111] transition hover:bg-[#F4F4F2] sm:px-4"
+                >
+                  Join club
+                </button>
+              </>
             )}
 
             <button
@@ -126,20 +169,30 @@ export function LandingNavbar({
               aria-expanded={drawerOpen}
               aria-controls="ironpulse-nav-drawer"
               aria-label="Open navigation menu"
-              className="inline-flex h-11 w-11 flex-col items-center justify-center gap-1.5 rounded-full border border-white/15 bg-[#141414]/70 text-white backdrop-blur-md transition hover:border-white/35 hover:bg-[#141414]"
+              className="inline-flex h-11 w-11 flex-col items-center justify-center gap-1.5 rounded-full border border-white/15 bg-[#141414]/70 text-white backdrop-blur-md transition hover:border-white/35 hover:bg-[#141414] lg:hidden"
             >
               <span className="h-[1.5px] w-4 bg-white" aria-hidden="true" />
               <span className="h-[1.5px] w-4 bg-white" aria-hidden="true" />
             </button>
           </div>
         </div>
+
+        {/* 60fps Compositor-Driven Top Scroll Progress Bar */}
+        {!reducedMotion ? (
+          <div
+            ref={progressBarRef}
+            aria-hidden="true"
+            style={{ transform: "scaleX(0)" }}
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] origin-left bg-[#FF5A1F] will-change-transform"
+          />
+        ) : null}
       </header>
 
-      {/* Slide-Over Obsidian Menu Drawer */}
+      {/* Slide-Over Obsidian Menu Drawer (Mobile & Tablet Only) */}
       {drawerOpen ? (
         <div
           id="ironpulse-nav-drawer"
-          className="fixed inset-0 z-50 flex justify-end"
+          className="fixed inset-0 z-50 flex justify-end lg:hidden"
           role="dialog"
           aria-modal="true"
           aria-label="Navigation menu"
@@ -171,8 +224,8 @@ export function LandingNavbar({
                 </button>
               </div>
 
-              <nav aria-label="Primary sections" className="mt-6 divide-y divide-white/[0.08]">
-                {DRAWER_LINKS.map((item) => (
+              <nav aria-label="Mobile sections" className="mt-6 divide-y divide-white/[0.08]">
+                {NAV_LINKS.map((item) => (
                   <a
                     key={item.href}
                     href={item.href}
