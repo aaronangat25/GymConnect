@@ -74,3 +74,24 @@ def verify_qr_signature(signed_token: str) -> str | None:
     if hmac.compare_digest(provided_sig, expected):
         return payload
     return None
+
+
+def sign_payment_webhook(payment_id: UUID, user_id: UUID | None) -> str:
+    """Compute an HMAC-SHA256 hex signature for simulated payment webhooks."""
+    settings = get_settings()
+    payload = f"payment:{payment_id}:{user_id or 'anon'}"
+    return hmac.new(
+        settings.qr_hmac_secret.encode("utf-8"),
+        payload.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def verify_payment_webhook_signature(
+    payment_id: UUID,
+    user_id: UUID | None,
+    signature: str,
+) -> bool:
+    """Verify the HMAC-SHA256 signature on a simulated payment webhook."""
+    expected = sign_payment_webhook(payment_id, user_id)
+    return hmac.compare_digest(signature, expected)

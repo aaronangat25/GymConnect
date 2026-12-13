@@ -1,80 +1,8 @@
 import { useAuth } from "../../context/AuthContext";
+import { FreezeApprovalPanel } from "./FreezeApprovalPanel";
 import { WorkspaceShell } from "./WorkspaceShell";
 
-export function MemberPortalPage() {
-  const { user } = useAuth();
-
-  return (
-    <WorkspaceShell
-      workspaceTitle="Member Portal"
-      workspaceCode="PORTAL"
-      subtitle="Contactless 60-second QR entry, membership lifecycle, coaching sessions, and counter pickup orders."
-      navItems={[
-        { id: "overview", label: "Overview & Profile", phase: "Live", active: true },
-        { id: "qr", label: "My 60s QR Pass", phase: "Phase 3" },
-        { id: "membership", label: "Membership & Freeze", phase: "Phase 3" },
-        { id: "coaching", label: "Book a Coach", phase: "Phase 4" },
-        { id: "orders", label: "Pickup Orders", phase: "Phase 4" },
-      ]}
-      kpis={[
-        {
-          label: "Home Club",
-          value: user?.branch_name ?? "Unassigned",
-          detail: "Default turnstile & pickup branch",
-        },
-        {
-          label: "QR Pass Window",
-          value: "60 sec",
-          detail: "Single-use cryptographic token rotation",
-        },
-        {
-          label: "Unread Alerts",
-          value: String(user?.unread_notifications_count ?? 0),
-          detail: "Booking confirmations & order updates",
-        },
-        {
-          label: "Account Status",
-          value: (user?.status ?? "active").toUpperCase(),
-          detail: "RA 10173 consent recorded",
-        },
-      ]}
-      roadmapModules={[
-        {
-          phase: "Phase 3",
-          title: "60-Second Contactless QR Entrance Pass",
-          endpointHint: "POST /api/v1/access/qr-token",
-          description:
-            "Generate rotating single-use QR entrance tokens with a live 60-second countdown, branch-scope validation, and instant front-desk scan simulator.",
-          statusLabel: "Next Sprint",
-        },
-        {
-          phase: "Phase 3",
-          title: "Online Subscription Checkout & Freeze Requests",
-          endpointHint: "POST /api/v1/memberships/checkout",
-          description:
-            "Activate or upgrade Single-Branch and All-Branch Pro plans via GCash, Maya, Card, or Counter payment, plus self-service freeze scheduling.",
-          statusLabel: "Next Sprint",
-        },
-        {
-          phase: "Phase 4",
-          title: "1-on-1 Coach Slot Booking & Progress Notes",
-          endpointHint: "POST /api/v1/bookings",
-          description:
-            "Reserve open slots with branch-assigned coaches, track approval status, and review structured workout progress notes after completed sessions.",
-          statusLabel: "Planned",
-        },
-        {
-          phase: "Phase 4",
-          title: "Click-and-Collect Supplement Orders",
-          endpointHint: "POST /api/v1/shop/orders",
-          description:
-            "Reserve whey, creatine, and training gear directly against branch inventory and track counter pickup codes (e.g. IP-BAC-1042).",
-          statusLabel: "Planned",
-        },
-      ]}
-    />
-  );
-}
+export { MemberPortalPage } from "../portal/MemberPortalPage";
 
 export function CoachWorkspacePage() {
   const { user } = useAuth();
@@ -220,6 +148,7 @@ export function FrontDeskWorkspacePage() {
           statusLabel: "Planned",
         },
       ]}
+      extraContent={<FreezeApprovalPanel />}
     />
   );
 }

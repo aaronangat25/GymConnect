@@ -23,6 +23,7 @@ export interface WorkspaceNavItem {
   label: string;
   phase: string;
   active?: boolean;
+  badge?: number;
 }
 
 export interface WorkspaceRoadmapModule {
@@ -44,8 +45,11 @@ export interface WorkspaceShellProps {
   workspaceCode: string;
   subtitle: string;
   navItems: readonly WorkspaceNavItem[];
-  kpis: readonly WorkspaceKpiCard[];
-  roadmapModules: readonly WorkspaceRoadmapModule[];
+  activeNavId?: string;
+  onSelectNav?: (id: string) => void;
+  showSessionBanner?: boolean;
+  kpis?: readonly WorkspaceKpiCard[];
+  roadmapModules?: readonly WorkspaceRoadmapModule[];
   extraContent?: ReactNode;
 }
 
@@ -54,8 +58,11 @@ export function WorkspaceShell({
   workspaceCode,
   subtitle,
   navItems,
-  kpis,
-  roadmapModules,
+  activeNavId,
+  onSelectNav,
+  showSessionBanner = true,
+  kpis = [],
+  roadmapModules = [],
   extraContent,
 }: WorkspaceShellProps) {
   const { user, demoMode, logout } = useAuth();
@@ -95,25 +102,52 @@ export function WorkspaceShell({
           </div>
 
           <nav aria-label="Workspace modules" className="flex-1 space-y-1 p-3.5">
-            {navItems.map((item) => (
-              <div
-                key={item.id}
-                className={`flex min-h-11 items-center justify-between rounded-xl px-3.5 py-2 text-sm transition ${
-                  item.active
-                    ? "bg-[#0A0A0A] font-medium text-white"
-                    : "text-[#5F5F5C]"
-                }`}
-              >
-                <span>{item.label}</span>
-                <span
-                  className={`text-[11px] ${
-                    item.active ? "text-[#FF5A1F]" : "text-[#5F5F5C]/70"
-                  }`}
-                >
-                  {item.phase}
+            {navItems.map((item) => {
+              const isActive = activeNavId ? activeNavId === item.id : Boolean(item.active);
+              const classes = `flex min-h-11 w-full items-center justify-between gap-2 rounded-xl px-3.5 py-2 text-left text-sm transition ${
+                isActive
+                  ? "bg-[#0A0A0A] font-medium text-white"
+                  : "text-[#5F5F5C] hover:bg-[#F5F5F4] hover:text-[#111111]"
+              }`;
+              const rightContent = (
+                <span className="inline-flex items-center gap-1.5">
+                  {item.badge !== undefined && item.badge > 0 ? (
+                    <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-[#FF5A1F] px-1.5 py-0.5 text-[10px] font-semibold text-white tabular-nums">
+                      {item.badge}
+                    </span>
+                  ) : null}
+                  <span
+                    className={`text-[11px] ${
+                      isActive ? "text-[#FF5A1F]" : "text-[#5F5F5C]/70"
+                    }`}
+                  >
+                    {item.phase}
+                  </span>
                 </span>
-              </div>
-            ))}
+              );
+
+              if (onSelectNav) {
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-current={isActive ? "page" : undefined}
+                    onClick={() => onSelectNav(item.id)}
+                    className={classes}
+                  >
+                    <span>{item.label}</span>
+                    {rightContent}
+                  </button>
+                );
+              }
+
+              return (
+                <div key={item.id} className={classes}>
+                  <span>{item.label}</span>
+                  {rightContent}
+                </div>
+              );
+            })}
           </nav>
 
           <div className="space-y-2 border-t border-[#E2E2DF] p-4">
@@ -182,23 +216,53 @@ export function WorkspaceShell({
                 </button>
               </div>
               <nav aria-label="Mobile workspace modules" className="flex-1 space-y-1 p-3.5">
-                {navItems.map((item) => (
-                  <div
-                    key={item.id}
-                    className={`flex min-h-11 items-center justify-between rounded-xl px-3.5 py-2 text-sm ${
-                      item.active ? "bg-[#0A0A0A] font-medium text-white" : "text-[#5F5F5C]"
-                    }`}
-                  >
-                    <span>{item.label}</span>
-                    <span
-                      className={`text-[11px] ${
-                        item.active ? "text-[#FF5A1F]" : "text-[#5F5F5C]/70"
-                      }`}
-                    >
-                      {item.phase}
+                {navItems.map((item) => {
+                  const isActive = activeNavId ? activeNavId === item.id : Boolean(item.active);
+                  const classes = `flex min-h-11 w-full items-center justify-between gap-2 rounded-xl px-3.5 py-2 text-left text-sm transition ${
+                    isActive ? "bg-[#0A0A0A] font-medium text-white" : "text-[#5F5F5C]"
+                  }`;
+                  const rightContent = (
+                    <span className="inline-flex items-center gap-1.5">
+                      {item.badge !== undefined && item.badge > 0 ? (
+                        <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-[#FF5A1F] px-1.5 py-0.5 text-[10px] font-semibold text-white tabular-nums">
+                          {item.badge}
+                        </span>
+                      ) : null}
+                      <span
+                        className={`text-[11px] ${
+                          isActive ? "text-[#FF5A1F]" : "text-[#5F5F5C]/70"
+                        }`}
+                      >
+                        {item.phase}
+                      </span>
                     </span>
-                  </div>
-                ))}
+                  );
+
+                  if (onSelectNav) {
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        aria-current={isActive ? "page" : undefined}
+                        onClick={() => {
+                          onSelectNav(item.id);
+                          setSidebarOpen(false);
+                        }}
+                        className={classes}
+                      >
+                        <span>{item.label}</span>
+                        {rightContent}
+                      </button>
+                    );
+                  }
+
+                  return (
+                    <div key={item.id} className={classes}>
+                      <span>{item.label}</span>
+                      {rightContent}
+                    </div>
+                  );
+                })}
               </nav>
               <div className="space-y-2 border-t border-[#E2E2DF] p-4">
                 {demoMode ? (
@@ -288,7 +352,7 @@ export function WorkspaceShell({
           {/* Main Operational Content */}
           <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-5 py-7 sm:px-8 sm:py-9">
             {/* Session Verification Strip */}
-            {user ? (
+            {showSessionBanner && user ? (
               <section
                 aria-label="Authenticated session summary"
                 className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E2E2DF] bg-white px-5 py-4"
@@ -307,71 +371,75 @@ export function WorkspaceShell({
             ) : null}
 
             {/* KPI Summary Row */}
-            <section
-              aria-label="Workspace overview"
-              className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
-            >
-              {kpis.map((kpi) => (
-                <div
-                  key={kpi.label}
-                  className="rounded-2xl border border-[#E2E2DF] bg-white p-6"
-                >
-                  <p className="text-xs text-[#5F5F5C]">{kpi.label}</p>
-                  <p className="mt-2.5 text-2xl font-semibold tracking-[-0.025em] text-[#111111] tabular-nums">
-                    {kpi.value}
-                  </p>
-                  <p className="mt-1.5 text-xs text-[#5F5F5C]">{kpi.detail}</p>
-                </div>
-              ))}
-            </section>
+            {kpis.length > 0 ? (
+              <section
+                aria-label="Workspace overview"
+                className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+              >
+                {kpis.map((kpi) => (
+                  <div
+                    key={kpi.label}
+                    className="rounded-2xl border border-[#E2E2DF] bg-white p-6"
+                  >
+                    <p className="text-xs text-[#5F5F5C]">{kpi.label}</p>
+                    <p className="mt-2.5 text-2xl font-semibold tracking-[-0.025em] text-[#111111] tabular-nums">
+                      {kpi.value}
+                    </p>
+                    <p className="mt-1.5 text-xs text-[#5F5F5C]">{kpi.detail}</p>
+                  </div>
+                ))}
+              </section>
+            ) : null}
 
             {extraContent}
 
             {/* Phase 3–6 Module Roadmap Grid */}
-            <section aria-label="Operational module roadmap" className="space-y-5 pt-2">
-              <div className="flex flex-wrap items-end justify-between gap-2 border-b border-[#E2E2DF] pb-4">
-                <div>
-                  <p className="text-xs text-[#5F5F5C]">(Workflow Modules)</p>
-                  <h2 className="mt-1.5 text-2xl font-medium tracking-[-0.025em] text-[#111111]">
-                    Scheduled Phase 3–6{" "}
-                    <span className="font-editorial">operational tools.</span>
-                  </h2>
+            {roadmapModules.length > 0 ? (
+              <section aria-label="Operational module roadmap" className="space-y-5 pt-2">
+                <div className="flex flex-wrap items-end justify-between gap-2 border-b border-[#E2E2DF] pb-4">
+                  <div>
+                    <p className="text-xs text-[#5F5F5C]">(Workflow Modules)</p>
+                    <h2 className="mt-1.5 text-2xl font-medium tracking-[-0.025em] text-[#111111]">
+                      Scheduled Phase 3–6{" "}
+                      <span className="font-editorial">operational tools.</span>
+                    </h2>
+                  </div>
+                  <span className="text-xs text-[#5F5F5C]">Phase 2 Auth &amp; RBAC shell active</span>
                 </div>
-                <span className="text-xs text-[#5F5F5C]">Phase 2 Auth &amp; RBAC shell active</span>
-              </div>
 
-              <div className="grid gap-4 md:grid-cols-2">
-                {roadmapModules.map((mod) => (
-                  <article
-                    key={mod.title}
-                    className="flex flex-col justify-between rounded-2xl border border-[#E2E2DF] bg-white p-6"
-                  >
-                    <div>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="rounded-full border border-[#E2E2DF] bg-[#F5F5F4] px-3 py-0.5 text-xs font-medium text-[#111111]">
-                          {mod.phase}
-                        </span>
-                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5F5F5C]">
-                          <Clock className="h-3.5 w-3.5 text-[#FF5A1F]" aria-hidden="true" />
-                          {mod.statusLabel}
-                        </span>
+                <div className="grid gap-4 md:grid-cols-2">
+                  {roadmapModules.map((mod) => (
+                    <article
+                      key={mod.title}
+                      className="flex flex-col justify-between rounded-2xl border border-[#E2E2DF] bg-white p-6"
+                    >
+                      <div>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="rounded-full border border-[#E2E2DF] bg-[#F5F5F4] px-3 py-0.5 text-xs font-medium text-[#111111]">
+                            {mod.phase}
+                          </span>
+                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5F5F5C]">
+                            <Clock className="h-3.5 w-3.5 text-[#FF5A1F]" aria-hidden="true" />
+                            {mod.statusLabel}
+                          </span>
+                        </div>
+
+                        <h3 className="mt-4 text-base font-medium tracking-[-0.015em] text-[#111111]">
+                          {mod.title}
+                        </h3>
+                        <p className="mt-2 text-sm leading-relaxed text-[#5F5F5C]">
+                          {mod.description}
+                        </p>
                       </div>
 
-                      <h3 className="mt-4 text-base font-medium tracking-[-0.015em] text-[#111111]">
-                        {mod.title}
-                      </h3>
-                      <p className="mt-2 text-sm leading-relaxed text-[#5F5F5C]">
-                        {mod.description}
-                      </p>
-                    </div>
-
-                    <div className="mt-5 border-t border-[#E2E2DF] pt-3.5">
-                      <span className="text-xs text-[#5F5F5C]">{mod.endpointHint}</span>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            </section>
+                      <div className="mt-5 border-t border-[#E2E2DF] pt-3.5">
+                        <span className="text-xs text-[#5F5F5C]">{mod.endpointHint}</span>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </section>
+            ) : null}
           </main>
         </div>
       </div>

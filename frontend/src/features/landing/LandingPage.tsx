@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 
 import {
   fetchBranches,
@@ -18,17 +19,20 @@ import type {
 import { AuthModal } from "../auth/AuthModal";
 import type { AuthTab } from "../auth/AuthPanel";
 import { BranchLocatorSection } from "./BranchLocatorSection";
-import { CoachesSection } from "./CoachesSection";
+import {
+  CoachesAndGearSection,
+  type CoachesAndGearTab,
+} from "./CoachesAndGearSection";
 import { ContactSection } from "./ContactSection";
 import { FacilitiesLedger } from "./FacilitiesLedger";
 import { HeroSection } from "./HeroSection";
 import { LandingNavbar } from "./LandingNavbar";
 import { PlansSection } from "./PlansSection";
-import { ShopPreviewSection } from "./ShopPreviewSection";
 import { SmartAccessSection } from "./SmartAccessSection";
 
 export function LandingPage() {
-  const { refreshHealth } = useAuth();
+  const { user, refreshHealth } = useAuth();
+  const navigate = useNavigate();
 
   // Live public catalog state
   const [branches, setBranches] = useState<Branch[]>([]);
@@ -38,6 +42,9 @@ export function LandingPage() {
   const [plansLoading, setPlansLoading] = useState<boolean>(true);
 
   const [selectedBranchId, setSelectedBranchId] = useState<string | null>(null);
+  const [coachesAndGearTab, setCoachesAndGearTab] = useState<CoachesAndGearTab>(() =>
+    typeof window !== "undefined" && window.location.hash === "#shop" ? "shop" : "coaches",
+  );
   const [coachBranchFilter, setCoachBranchFilter] = useState<string>("");
   const [coaches, setCoaches] = useState<Coach[]>([]);
   const [coachesLoading, setCoachesLoading] = useState<boolean>(true);
@@ -58,6 +65,22 @@ export function LandingPage() {
 
   const [resetModalOpen, setResetModalOpen] = useState<boolean>(false);
   const [resetNotice, setResetNotice] = useState<string | null>(null);
+
+  // Sync #shop hash to Counter Shop tab
+  useEffect(() => {
+    const syncHash = (): void => {
+      if (window.location.hash === "#shop") {
+        setCoachesAndGearTab("shop");
+      } else if (window.location.hash === "#coaches") {
+        setCoachesAndGearTab("coaches");
+      }
+    };
+    syncHash();
+    window.addEventListener("hashchange", syncHash);
+    return () => {
+      window.removeEventListener("hashchange", syncHash);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -159,6 +182,7 @@ export function LandingPage() {
     setSelectedBranchId(branchId);
     setCoachBranchFilter(branchId);
     setShopBranchId(branchId);
+    setCoachesAndGearTab("coaches");
     const coachesEl = document.getElementById("coaches");
     coachesEl?.scrollIntoView({ behavior: "smooth" });
   }, []);
@@ -213,29 +237,33 @@ export function LandingPage() {
         <PlansSection
           plans={plans}
           loading={plansLoading}
-          onSelectPlan={(plan) => handleOpenJoin(plan)}
+          onSelectPlan={(plan) => {
+            if (user?.role === "customer") {
+              navigate(`/portal?plan=${encodeURIComponent(plan.id)}`);
+              return;
+            }
+            handleOpenJoin(plan);
+          }}
         />
 
-        <CoachesSection
+        <CoachesAndGearSection
+          activeTab={coachesAndGearTab}
+          onTabChange={setCoachesAndGearTab}
           branches={branches}
           coaches={coaches}
-          loading={coachesLoading}
+          coachesLoading={coachesLoading}
           activeBranchFilter={coachBranchFilter}
           onBranchFilterChange={setCoachBranchFilter}
           onBookCoachAction={() => handleOpenSignIn(false)}
-        />
-
-        <ShopPreviewSection
-          branches={branches}
-          selectedBranchId={shopBranchId}
-          onSelectBranchId={(branchId) => {
+          shopBranchId={shopBranchId}
+          onShopBranchChange={(branchId) => {
             setShopBranchId(branchId);
             setSelectedBranchId(branchId);
           }}
-          category={shopCategory}
-          onCategoryChange={setShopCategory}
-          catalog={shopCatalog}
-          loading={shopLoading}
+          shopCategory={shopCategory}
+          onShopCategoryChange={setShopCategory}
+          shopCatalog={shopCatalog}
+          shopLoading={shopLoading}
         />
 
         <ContactSection

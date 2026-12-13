@@ -1,3 +1,5 @@
+import { RevealOnScroll } from "../../components/RevealOnScroll";
+
 interface PillarItem {
   number: string;
   title: string;
@@ -31,60 +33,55 @@ const PILLARS: readonly PillarItem[] = [
 
 export function FacilitiesLedger() {
   return (
-    <section id="about" className="bg-[#F4F4F2] py-20 text-[#111111] sm:py-28">
+    <section id="about" className="bg-[#F4F4F2] py-20 text-[#111111] sm:py-24">
       <div className="mx-auto max-w-7xl px-5 sm:px-8">
         {/* Asymmetric Split Header */}
         <div className="grid gap-8 lg:grid-cols-12 lg:items-end">
           <div className="lg:col-span-7">
             <p className="text-xs font-normal text-[#5F5F5C]">(About IronPulse)</p>
-            <h2 className="mt-4 text-3xl font-medium leading-[1.08] tracking-[-0.03em] text-[#111111] sm:text-5xl">
-              The only true{" "}
-              <span className="font-editorial">multi-branch training system.</span>
-            </h2>
+            <RevealOnScroll variant="curtain">
+              <h2 className="mt-4 font-sans text-3xl font-semibold leading-[1.08] tracking-[-0.03em] text-[#111111] sm:text-5xl">
+                The only true multi-branch training system.
+              </h2>
+            </RevealOnScroll>
           </div>
 
-          <p className="text-sm leading-relaxed text-[#5F5F5C] lg:col-span-5 lg:pb-1">
-            IronPulse pairs architectural training spaces with GymConnect—our unified operating
-            layer for live occupancy, contactless QR turnstiles, coaching schedules, and counter
-            inventory across Metro Manila and Cavite.
-          </p>
+          <RevealOnScroll variant="fade-up" delayMs={90} className="lg:col-span-5 lg:pb-1">
+            <p className="text-sm leading-relaxed text-[#5F5F5C]">
+              IronPulse pairs architectural training spaces with GymConnect—our unified operating
+              layer for live occupancy, contactless QR turnstiles, coaching schedules, and counter
+              inventory across Metro Manila and Cavite.
+            </p>
+          </RevealOnScroll>
         </div>
 
         {/* Hairline Divider + Spacious 3-Column Editorial Numbered Grid */}
         <div className="mt-14 grid gap-10 border-t border-[#E2E2DF] pt-12 md:grid-cols-3 md:gap-8 lg:gap-12">
-          {PILLARS.map((item) => (
-            <article key={item.number} className="flex flex-col justify-between">
-              <div>
-                <span className="font-editorial text-4xl leading-none text-[#111111]">
-                  {item.number}
-                </span>
-                <h3 className="mt-6 text-xl font-medium tracking-[-0.02em] text-[#111111]">
-                  {item.title}
-                </h3>
-                <p className="mt-3 text-sm leading-relaxed text-[#5F5F5C]">
-                  {item.description}
+          {PILLARS.map((item, idx) => (
+            <RevealOnScroll
+              key={item.number}
+              variant="fade-up"
+              delayMs={idx * 90}
+              className="h-full"
+            >
+              <article className="flex h-full flex-col justify-between">
+                <div>
+                  <span className="font-editorial text-4xl leading-none text-[#111111]">
+                    {item.number}
+                  </span>
+                  <h3 className="mt-6 font-sans text-xl font-medium tracking-[-0.02em] text-[#111111]">
+                    {item.title}
+                  </h3>
+                  <p className="mt-3 text-sm leading-relaxed text-[#5F5F5C]">
+                    {item.description}
+                  </p>
+                </div>
+                <p className="mt-6 border-t border-[#E2E2DF] pt-4 text-xs text-[#5F5F5C]">
+                  {item.detail}
                 </p>
-              </div>
-              <p className="mt-6 border-t border-[#E2E2DF] pt-4 text-xs text-[#5F5F5C]">
-                {item.detail}
-              </p>
-            </article>
+              </article>
+            </RevealOnScroll>
           ))}
-        </div>
-
-        {/* Centered Editorial Statement with Inline Rounded Image Pill */}
-        <div className="mt-24 border-t border-[#E2E2DF] pt-16 text-center sm:mt-28 sm:pt-20">
-          <p className="text-xs font-normal text-[#5F5F5C]">(Our Standard)</p>
-          <p className="mx-auto mt-6 max-w-4xl text-3xl font-medium leading-[1.22] tracking-[-0.03em] text-[#111111] sm:text-5xl">
-            Built for athletes who want serious equipment
-            <img
-              src="/images/editorial-barbell.jpg"
-              alt="Chalked hands gripping a knurled steel barbell in warm studio light"
-              loading="lazy"
-              className="mx-2.5 my-1 inline-block h-10 w-24 rounded-full object-cover align-middle shadow-sm sm:h-14 sm:w-36"
-            />
-            <span className="font-editorial">without front-desk friction.</span>
-          </p>
         </div>
       </div>
     </section>

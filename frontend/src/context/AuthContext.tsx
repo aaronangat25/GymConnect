@@ -11,6 +11,7 @@ import {
 import {
   type LoginPayload,
   type RegisterPayload,
+  fetchCurrentUser,
   loginUser,
   logoutUser,
   refreshSession,
@@ -31,6 +32,7 @@ export interface AuthContextValue {
   register: (payload: RegisterPayload) => Promise<UserProfile>;
   logout: () => Promise<void>;
   refreshHealth: () => Promise<void>;
+  refreshProfile: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -120,6 +122,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const refreshProfile = useCallback(async (): Promise<void> => {
+    if (!accessToken) return;
+    try {
+      const profile = await fetchCurrentUser(accessToken);
+      setUser(profile);
+    } catch {
+      // Preserve existing state if background refresh fails.
+    }
+  }, [accessToken]);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
@@ -132,6 +144,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       register,
       logout,
       refreshHealth,
+      refreshProfile,
     }),
     [
       user,
@@ -143,6 +156,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       register,
       logout,
       refreshHealth,
+      refreshProfile,
     ],
   );
 
