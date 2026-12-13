@@ -1,0 +1,76 @@
+import hashlib
+import hmac
+import secrets
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from uuid import UUID
+
+import jwt
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerifyMismatchError
+
+from app.core.config import get_settings
+
+_password_hasher = PasswordHasher()
+
+
+def hash_password(plain_password: str) -> str:
+    return _password_hasher.hash(plain_password)
+
+
+def verify_password(plain_password: str, password_hash: str) -> bool:
+    try:
+        return _password_hasher.verify(password_hash, plain_password)
+    except (VerifyMismatchError, InvalidHashError):
+        return False
+
+
+def create_access_token(
+    *,
+    user_id: UUID,
+    role: str,
+    branch_id: UUID | None = None,
+) -> str:
+    settings = get_settings()
+    now = datetime.now(UTC)
+    payload: dict[str, Any] = {
+        "sub": str(user_id),
+        "role": role,
+        "branch_id": str(branch_id) if branch_id else None,
+        "iat": int(now.timestamp()),
+        "exp": int((now + timedelta(minutes=settings.access_token_expire_minutes)).timestamp()),
+    }
+    return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
+
+
+def decode_access_token(token: str) -> dict[str, Any]:
+    settings = get_settings()
+    return jwt.decode(token, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
+
+
+def generate_refresh_token() -> str:
+    return secrets.token_urlsafe(48)
+
+
+def hash_token(raw_token: str) -> str:
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+def sign_qr_payload(payload: str) -> str:
+    settings = get_settings()
+    digest = hmac.new(
+        settings.qr_hmac_secret.encode("utf-8"),
+        payload.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+    return f"{payload}.{digest[:24]}"
+
+
+def verify_qr_signature(signed_token: str) -> str | None:
+    if "." not in signed_token:
+        return None
+    payload, provided_sig = signed_token.rsplit(".", 1)
+    expected = sign_qr_payload(payload).rsplit(".", 1)[1]
+    if hmac.compare_digest(provided_sig, expected):
+        return payload
+    return None

@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    name: Backend Lint, Migrate & Test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: gymconnect
+          POSTGRES_PASSWORD: gymconnect
+          POSTGRES_DB: gymconnect_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U gymconnect -d gymconnect_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+
+      - name: Install backend dependencies
+        run: pip install -e ".[dev]"
+
+      - name: Ruff lint
+        run: ruff check .
+
+      - name: Run Alembic migrations and seed
+        env:
+          DATABASE_URL: postgresql+asyncpg://gymconnect:gymconnect@localhost:5432/gymconnect_test
+          JWT_SECRET: ci-test-jwt-secret-min-32-characters-long
+          QR_HMAC_SECRET: ci-test-qr-hmac-secret-min-32-characters
+          DEMO_MODE: "true"
+        run: |
+          alembic upgrade head
+          python -m scripts.seed
+
+      - name: Run Pytest suite
+        env:
+          DATABASE_URL: postgresql+asyncpg://gymconnect:gymconnect@localhost:5432/gymconnect_test
+          JWT_SECRET: ci-test-jwt-secret-min-32-characters-long
+          QR_HMAC_SECRET: ci-test-qr-hmac-secret-min-32-characters
+          DEMO_MODE: "true"
+        run: pytest -v
+
+  frontend:
+    name: Frontend Typecheck & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package.json
+
+      - name: Install frontend dependencies
+        run: npm install
+
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
+
+      - name: Production build
+        env:
+          VITE_API_BASE_URL: /api/v1
+        run: npm run build
