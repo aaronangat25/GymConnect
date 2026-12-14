@@ -25,11 +25,14 @@ These rules apply to the main agent, every subagent, and every `/teamwork` or `/
 - **Localization & UX**: Currency in PHP (`₱`, `tabular-nums`), timestamps displayed in `Asia/Manila` (`UTC+8`), accessible contrast and `44x44px` mobile tap targets.
 
 ## 4. Multi-Agent Role Ownership (Phases 2–6)
-When splitting work across subagents or `/teamwork` workers, keep file ownership non-overlapping:
-- **Coordinator (Tech Lead)**: Owns shared contracts (`docs/`, `docker-compose.yml`, `.github/workflows/`, `backend/app/models/`, `backend/alembic/`), task delegation, integration, and final verification.
-- **Backend Engineer**: Owns `backend/app/schemas/`, `backend/app/services/`, `backend/app/routers/`, and `backend/tests/`.
-- **Frontend Engineer**: Owns `frontend/src/api/`, `frontend/src/components/`, `frontend/src/features/`, and `frontend/src/routes/`.
-- **QA & Browser Engineer**: Owns end-to-end verification, browser UI checks across desktop/mobile viewports, error-state audits, and regression bug reports (read-only or test-files only).
+Persistent role definitions live in `.agents/agents/`. When splitting work across subagents or `/teamwork` workers, keep file ownership non-overlapping:
+- **Coordinator (Tech Lead)**: Owns shared contracts (`docs/01–04`, `backend/app/models/`, `backend/alembic/`), task delegation, integration, and final verification.
+- **UI/UX Designer** (`.agents/agents/ui-ux-designer.md`): Owns `docs/05-ui-ux-spec.md`; read-only design system, editorial quality, accessibility, and mobile ergonomics reviewer.
+- **Frontend Engineer** (`.agents/agents/frontend-engineer.md`): Owns `frontend/src/**` and `frontend/index.html`.
+- **Backend Engineer** (`.agents/agents/backend-engineer.md`): Owns `backend/app/schemas/`, `backend/app/services/`, `backend/app/routers/`, `backend/app/main.py` router wiring, and `backend/tests/`.
+- **QA & Browser Engineer** (`.agents/agents/qa-browser-engineer.md`): Owns E2E verification, browser checks across desktop/mobile viewports (executed via `browser` on `Flash`), error-state audits, and regression reports.
+- **DevOps Engineer** (`.agents/agents/devops-engineer.md`): Owns `docker-compose.yml`, `Dockerfile`s, `.github/workflows/`, `vercel.json`, `render.yaml`, `.env.example`, and `docs/06-build-plan.md` deployment configs.
+- **Security Auditor** (`.agents/agents/security-auditor.md`): Read-only reviewer auditing RBAC, multi-branch isolation, auth/cookies, QR/stock concurrency, audit logs, secrets, and RA 10173 privacy before phase sign-off or deploys.
 
 ## 5. Mandatory Verification Commands
 Run the relevant checks before marking any task or phase done:
