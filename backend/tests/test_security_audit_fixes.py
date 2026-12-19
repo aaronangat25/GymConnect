@@ -497,12 +497,18 @@ async def test_refresh_token_reuse_revokes_all_active_tokens(
         assert active_tokens == []
 
 
-def test_production_settings_reject_dev_defaults_and_insecure_cookie() -> None:
+def test_production_settings_reject_dev_defaults_and_insecure_cookie(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for key in ("JWT_SECRET", "QR_HMAC_SECRET", "PAYMENT_WEBHOOK_SECRET", "COOKIE_SECURE"):
+        monkeypatch.delenv(key, raising=False)
+
     with pytest.raises(ValidationError):
-        Settings(environment="production", cookie_secure=True)
+        Settings(_env_file=None, environment="production", cookie_secure=True)
 
     with pytest.raises(ValidationError):
         Settings(
+            _env_file=None,
             environment="production",
             jwt_secret="x" * 40,
             qr_hmac_secret="y" * 40,
@@ -510,6 +516,7 @@ def test_production_settings_reject_dev_defaults_and_insecure_cookie() -> None:
         )
 
     valid = Settings(
+        _env_file=None,
         environment="production",
         jwt_secret="x" * 40,
         qr_hmac_secret="y" * 40,
