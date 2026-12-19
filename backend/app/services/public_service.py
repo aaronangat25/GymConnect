@@ -23,6 +23,10 @@ from app.schemas.public import (
 )
 
 
+def _escape_ilike(term: str) -> str:
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 def _compute_occupancy_percent(inside_count: int, max_capacity: int) -> int:
     if max_capacity <= 0:
         return 0
@@ -178,8 +182,8 @@ async def list_coaches(
         stmt = stmt.where(CoachProfile.id.in_(branch_subquery))
 
     if specialty and specialty.strip():
-        pattern = f"%{specialty.strip()}%"
-        stmt = stmt.where(CoachProfile.specialty.ilike(pattern))
+        pattern = f"%{_escape_ilike(specialty.strip())}%"
+        stmt = stmt.where(CoachProfile.specialty.ilike(pattern, escape="\\"))
 
     rows = (await db.execute(stmt)).all()
     if not rows:
@@ -300,12 +304,12 @@ async def list_shop_products(
         stmt = stmt.where(Product.category == category)
 
     if search and search.strip():
-        pattern = f"%{search.strip()}%"
+        pattern = f"%{_escape_ilike(search.strip())}%"
         stmt = stmt.where(
             or_(
-                Product.name.ilike(pattern),
-                Product.description.ilike(pattern),
-                Product.variant_label.ilike(pattern),
+                Product.name.ilike(pattern, escape="\\"),
+                Product.description.ilike(pattern, escape="\\"),
+                Product.variant_label.ilike(pattern, escape="\\"),
             )
         )
 

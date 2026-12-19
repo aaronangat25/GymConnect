@@ -86,7 +86,7 @@ def _serialize_slot_item(
     customer_user: User | None,
     viewer: User,
 ) -> CoachSlotItem:
-    can_view_pii = (
+    can_view_identity = (
         (
             viewer.role == UserRole.COACH
             and booking.coach_id == viewer.id
@@ -97,6 +97,17 @@ def _serialize_slot_item(
                 BookingStatus.DONE,
                 BookingStatus.NO_SHOW,
             }
+        )
+        or (viewer.role == UserRole.CUSTOMER and booking.customer_id == viewer.id)
+        or viewer.role
+        in {UserRole.FRONT_DESK, UserRole.BRANCH_MANAGER, UserRole.SUPER_ADMIN}
+    )
+
+    can_view_contact_pii = (
+        (
+            viewer.role == UserRole.COACH
+            and booking.coach_id == viewer.id
+            and booking.status in {BookingStatus.ACCEPTED, BookingStatus.DONE}
         )
         or (viewer.role == UserRole.CUSTOMER and booking.customer_id == viewer.id)
         or viewer.role
@@ -124,15 +135,15 @@ def _serialize_slot_item(
         start_time=booking.start_time,
         end_time=booking.end_time,
         status=booking.status,
-        customer_id=booking.customer_id if can_view_pii else None,
+        customer_id=booking.customer_id if can_view_identity else None,
         customer_name=(
-            customer_user.full_name if (can_view_pii and customer_user) else None
+            customer_user.full_name if (can_view_identity and customer_user) else None
         ),
         customer_email=(
-            customer_user.email if (can_view_pii and customer_user) else None
+            customer_user.email if (can_view_contact_pii and customer_user) else None
         ),
         customer_phone=(
-            customer_user.phone if (can_view_pii and customer_user) else None
+            customer_user.phone if (can_view_contact_pii and customer_user) else None
         ),
         progress_notes=booking.progress_notes if can_view_notes else None,
         created_at=booking.created_at,
@@ -364,6 +375,18 @@ async def book_coach_slot(
             status_code=409,
             code="SLOT_UNAVAILABLE",
             message="This coaching slot is no longer available.",
+        )
+
+    slot_start_manila = datetime.combine(
+        slot.session_date,
+        slot.start_time,
+        tzinfo=MANILA_TZ,
+    )
+    if slot_start_manila <= datetime.now(MANILA_TZ):
+        raise AppError(
+            status_code=400,
+            code="SLOT_IN_PAST",
+            message="Cannot book a coaching slot that has already started or passed.",
         )
 
     manila_today = _manila_today()

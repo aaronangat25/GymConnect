@@ -18,6 +18,7 @@ import {
   registerUser,
 } from "../api/auth";
 import { fetchSystemHealth } from "../api/system";
+import { clearAllKioskOfflineData } from "../lib/kioskOfflineDb";
 import type { UserProfile } from "../schemas/auth";
 import type { HealthResponse } from "../schemas/system";
 
@@ -117,6 +118,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // Clear local memory state even if the cookie was already expired.
     } finally {
+      await clearAllKioskOfflineData();
       setAccessToken(null);
       setUser(null);
     }

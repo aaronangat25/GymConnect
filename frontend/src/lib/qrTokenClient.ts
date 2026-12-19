@@ -16,10 +16,13 @@ function formatHexAsUuid(hex32: string): string {
 
 /**
  * Parse signed QR tokens of the form `gc1:<32-hex>:<16-hex>:<unix_ts>.<24-hex-sig>`
- * for local offline kiosk validation against the cached branch snapshot.
+ * for provisional local offline kiosk validation against the cached branch snapshot.
+ * Unsigned shortcuts are rejected; final HMAC verification occurs on server sync.
  */
 export function parseQrTokenClient(rawToken: string): ParsedQrToken | null {
   const trimmed = rawToken.trim();
+  if (!trimmed.startsWith("gc1:")) return null;
+
   const dotIndex = trimmed.lastIndexOf(".");
   if (dotIndex <= 0) return null;
 

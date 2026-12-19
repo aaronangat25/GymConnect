@@ -63,6 +63,10 @@ async def _sqlite_tx_guard(db: AsyncSession) -> AsyncIterator[None]:
         yield
 
 
+def _escape_ilike(term: str) -> str:
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 def _as_utc(dt: datetime) -> datetime:
     if dt.tzinfo is None:
         return dt.replace(tzinfo=UTC)
@@ -374,13 +378,22 @@ async def _build_order_summaries(
         customer = customer_map.get(order.customer_id) if order.customer_id else None
         payment = payment_by_order.get(order.id)
         checkout_token: str | None = None
+        has_unapproved_discount = (
+            payment is not None
+            and payment.discount_amount_php > POS_DISCOUNT_APPROVAL_THRESHOLD
+            and payment.approved_by is None
+        )
         if (
             include_checkout_token
+            and order.order_type != OrderType.POS_COUNTER
             and payment is not None
             and payment.status == PaymentStatus.PENDING
             and payment.payment_method != PaymentMethod.CASH
+            and not has_unapproved_discount
         ):
-            checkout_token = sign_payment_webhook(payment.id, payment.user_id)
+            checkout_token = sign_payment_webhook(
+                payment.id, payment.user_id, payment.amount_php
+            )
 
         summaries.append(
             OrderSummary(
@@ -674,11 +687,8 @@ async def update_order_status(
 
     now = datetime.now(UTC)
     old_status = order.order_status
-    order.order_status = payload.status
-    order.processed_by = current_user.id
 
     if old_status == OrderStatus.PENDING and payload.status == OrderStatus.PAID:
-        order.expires_at = None
         linked_payments = (
             await db.execute(
                 select(Payment)
@@ -691,9 +701,39 @@ async def update_order_status(
             )
         ).scalars().all()
         for payment in linked_payments:
+            if (
+                payment.discount_amount_php > POS_DISCOUNT_APPROVAL_THRESHOLD
+                and payment.approved_by is None
+            ):
+                raise AppError(
+                    status_code=403,
+                    code="MANAGER_APPROVAL_REQUIRED",
+                    message=(
+                        "Branch manager approval is required before marking a discounted "
+                        "order (>₱200) as paid."
+                    ),
+                )
+            if (
+                order.order_type == OrderType.ONLINE_PICKUP
+                and payment.payment_method != PaymentMethod.CASH
+                and current_user.role not in {UserRole.BRANCH_MANAGER, UserRole.SUPER_ADMIN}
+            ):
+                raise AppError(
+                    status_code=409,
+                    code="PAYMENT_CONFIRMATION_REQUIRED",
+                    message=(
+                        "Online non-cash orders must settle via payment gateway or be "
+                        "confirmed by a branch manager."
+                    ),
+                )
+        for payment in linked_payments:
             payment.status = PaymentStatus.PAID
             payment.paid_at = now
             payment.approved_by = current_user.id
+        order.expires_at = None
+
+    order.order_status = payload.status
+    order.processed_by = current_user.id
 
     branch_name = (
         await db.scalar(select(Branch.name).where(Branch.id == order.branch_id))
@@ -781,6 +821,12 @@ async def _process_pos_checkout_impl(
                 status_code=404,
                 code="CUSTOMER_NOT_FOUND",
                 message="Selected customer account was not found.",
+            )
+        if customer_user.role != UserRole.CUSTOMER:
+            raise AppError(
+                status_code=400,
+                code="INVALID_CUSTOMER_ROLE",
+                message="Selected account must have the customer role.",
             )
 
     now = datetime.now(UTC)
@@ -1112,12 +1158,12 @@ async def list_branch_inventory(
     if category is not None:
         stmt = stmt.where(Product.category == category)
     if search and search.strip():
-        pattern = f"%{search.strip()}%"
+        pattern = f"%{_escape_ilike(search.strip())}%"
         stmt = stmt.where(
             or_(
-                Product.name.ilike(pattern),
-                Product.sku.ilike(pattern),
-                Product.variant_label.ilike(pattern),
+                Product.name.ilike(pattern, escape="\\"),
+                Product.sku.ilike(pattern, escape="\\"),
+                Product.variant_label.ilike(pattern, escape="\\"),
             )
         )
 

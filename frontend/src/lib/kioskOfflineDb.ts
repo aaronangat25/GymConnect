@@ -177,3 +177,24 @@ export async function removeQueuedOfflineScans(
     // Ignore cleanup errors
   }
 }
+
+export async function clearAllKioskOfflineData(): Promise<void> {
+  memorySnapshots.clear();
+  memoryQueue.clear();
+  if (!hasIndexedDb()) return;
+
+  try {
+    const db = await openKioskDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction([SNAPSHOTS_STORE, QUEUE_STORE], "readwrite");
+      tx.objectStore(SNAPSHOTS_STORE).clear();
+      tx.objectStore(QUEUE_STORE).clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () =>
+        reject(tx.error ?? new Error("Failed to clear kiosk offline data."));
+    });
+    db.close();
+  } catch {
+    // Never throw on logout if IndexedDB is unavailable or blocked.
+  }
+}

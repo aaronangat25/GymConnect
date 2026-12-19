@@ -75,7 +75,7 @@ export function AuthPage({ mode }: AuthPageProps) {
             )}
           </h1>
           <p className="text-sm leading-relaxed text-[#5F5F5C]">
-            One authenticated identity powers 60-second contactless QR turnstile passes, coach
+            One authenticated identity powers 60-second contactless QR speed gate passes, coach
             booking schedules, counter pickup orders, and branch-isolated operations across Bacoor,
             Alabang, Makati, and 24/7 BGC.
           </p>

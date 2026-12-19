@@ -162,14 +162,14 @@ export function SmartAccessSection() {
               </div>
             </div>
 
-            {/* Right: Tactile 3D Interactive Mobile Pass & Turnstile Showcase */}
+            {/* Right: Tactile 3D Interactive Mobile Pass & Speed Gate Showcase */}
             <div
               ref={showcaseRef}
               className="relative flex min-h-[430px] items-center justify-center overflow-hidden bg-[#0A0A0A] p-6 sm:p-10 lg:col-span-6"
             >
               <img
                 src="/images/smart-access-gate.jpg"
-                alt="Matte-black IronPulse smoked-glass QR turnstile gate with amber indicator light"
+                alt="Matte-black IronPulse smoked-glass QR speed gate with amber indicator light"
                 loading="lazy"
                 className={`pointer-events-none absolute inset-0 h-full w-full object-cover object-center transition-[transform,opacity] duration-[900ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
                   imageRevealed || reducedMotion
@@ -258,7 +258,7 @@ export function SmartAccessSection() {
 
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[11px] text-[#9E9E9E] tabular-nums">
-                            Step {activeStep?.number} · Turnstile Ready
+                            Step {activeStep?.number} · Gate Ready
                           </span>
                           <button
                             type="button"
@@ -284,7 +284,7 @@ export function SmartAccessSection() {
                         <div className="flex items-center gap-2">
                           <ShieldCheck className="h-4 w-4 text-[#FF5A1F]" aria-hidden="true" />
                           <span className="text-xs font-medium text-white">
-                            Turnstile Verification
+                            Speed Gate Verification
                           </span>
                         </div>
                         <span className="rounded-full border border-white/15 px-2.5 py-0.5 text-[10px] font-medium text-white/80">

@@ -171,7 +171,7 @@ async def test_coaching_slots_overlap_booking_pii_and_completion(
     assert target_view["customer_email"] is None
     assert target_view["customer_phone"] is None
 
-    # Coach sees Alex's PII while pending/accepted
+    # Coach does NOT see Alex's email/phone while booking is still PENDING
     coach_view = await seeded_client.get(
         "/api/v1/coaching/slots",
         headers=coach_headers,
@@ -179,9 +179,10 @@ async def test_coaching_slots_overlap_booking_pii_and_completion(
     )
     assert coach_view.status_code == 200
     coach_target = next(s for s in coach_view.json() if s["id"] == alabang_slot_id)
-    assert coach_target["customer_email"] == "member.alex@ironpulse.ph"
+    assert coach_target["customer_email"] is None
+    assert coach_target["customer_phone"] is None
 
-    # 7. Coach accepts and completes with progress_notes
+    # 7. Coach accepts (now contact PII is visible) and completes with progress_notes
     accept_resp = await seeded_client.patch(
         f"/api/v1/coaching/bookings/{alabang_slot_id}/respond",
         headers=coach_headers,
@@ -189,6 +190,7 @@ async def test_coaching_slots_overlap_booking_pii_and_completion(
     )
     assert accept_resp.status_code == 200
     assert accept_resp.json()["status"] == "accepted"
+    assert accept_resp.json()["customer_email"] == "member.alex@ironpulse.ph"
 
     complete_resp = await seeded_client.patch(
         f"/api/v1/coaching/bookings/{alabang_slot_id}/complete",

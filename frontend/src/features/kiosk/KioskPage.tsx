@@ -233,45 +233,40 @@ export function KioskPage() {
         return;
       }
 
-      let targetMembershipId: string | null = null;
-      let tokenExpired = false;
-
-      if (rawToken.startsWith("offline-member:")) {
-        targetMembershipId = rawToken.slice("offline-member:".length);
-      } else {
-        const parsed = parseQrTokenClient(rawToken);
-        if (!parsed) {
-          await enqueueOfflineScan({
+      const parsed = parseQrTokenClient(rawToken);
+      if (!parsed) {
+        await enqueueOfflineScan({
+          client_event_id: clientEventId,
+          branch_id: activeBranchId,
+          member_name: null,
+          payload: {
             client_event_id: clientEventId,
-            branch_id: activeBranchId,
-            member_name: null,
-            payload: {
-              client_event_id: clientEventId,
-              token: rawToken,
-              direction,
-              scan_result: "deny",
-              deny_reason: "INVALID_SIGNATURE",
-              scanned_at: nowIso,
-            },
-          });
-          await refreshLocalOfflineState(activeBranchId);
-          setVerdict({
-            mode: "offline",
-            scan_result: "deny",
+            token: rawToken,
             direction,
+            scan_result: "deny",
             deny_reason: "INVALID_SIGNATURE",
-            message: "Offline check: QR token format or signature is invalid.",
-            member_name: null,
-            plan_name: null,
-            branch_name: cachedSnap.branch_name,
             scanned_at: nowIso,
-            queued_offline: true,
-          });
-          return;
-        }
-        targetMembershipId = parsed.membershipId;
-        tokenExpired = parsed.expiresAtUnix <= nowUnix;
+          },
+        });
+        await refreshLocalOfflineState(activeBranchId);
+        setVerdict({
+          mode: "offline",
+          scan_result: "deny",
+          direction,
+          deny_reason: "INVALID_SIGNATURE",
+          message:
+            "Provisional (Pending Server Sync): Only valid gc1: signed QR passes are accepted.",
+          member_name: null,
+          plan_name: null,
+          branch_name: cachedSnap.branch_name,
+          scanned_at: nowIso,
+          queued_offline: true,
+        });
+        return;
       }
+
+      const targetMembershipId = parsed.membershipId;
+      const tokenExpired = parsed.expiresAtUnix <= nowUnix;
 
       const member: OfflineSnapshotMember | undefined =
         cachedSnap.members.find(
@@ -283,26 +278,30 @@ export function KioskPage() {
 
       if (tokenExpired) {
         denyReason = "EXPIRED";
-        message = "Offline check: 60-second QR pass has expired.";
+        message =
+          "Provisional (Pending Server Sync): 60-second QR pass has expired.";
       } else if (!member) {
         denyReason = "MEMBERSHIP_NOT_FOUND";
         message =
-          "Offline check: Membership is not in this branch's active snapshot.";
+          "Provisional (Pending Server Sync): Membership is not in this branch's active snapshot.";
       } else if (member.end_date < getTodayManilaIso()) {
         denyReason = "EXPIRED";
-        message = "Offline check: Membership end date has passed.";
+        message =
+          "Provisional (Pending Server Sync): Membership end date has passed.";
       } else if (
         member.access_scope === "single_branch" &&
         member.home_branch_id !== activeBranchId
       ) {
         denyReason = "BRANCH_NOT_INCLUDED";
-        message = `Offline check: Single-branch plan belongs to ${member.home_branch_name}.`;
+        message = `Provisional (Pending Server Sync): Single-branch plan belongs to ${member.home_branch_name}.`;
       } else if (direction === "entry" && member.is_inside) {
         denyReason = "ALREADY_INSIDE";
-        message = "Offline anti-passback: Member is already checked in.";
+        message =
+          "Provisional (Pending Server Sync): Member is already checked in.";
       } else if (direction === "exit" && !member.is_inside) {
         denyReason = "NOT_INSIDE";
-        message = "Offline anti-passback: Member is not checked in.";
+        message =
+          "Provisional (Pending Server Sync): Member is not checked in.";
       }
 
       const scanResult: "allow" | "deny" = denyReason ? "deny" : "allow";
@@ -335,8 +334,8 @@ export function KioskPage() {
         });
         message =
           direction === "entry"
-            ? `Offline check-in queued for ${member.member_name}.`
-            : `Offline check-out queued for ${member.member_name}.`;
+            ? `Provisional (Pending Server Sync): Check-in queued for ${member.member_name}.`
+            : `Provisional (Pending Server Sync): Check-out queued for ${member.member_name}.`;
       }
 
       await enqueueOfflineScan({
@@ -346,7 +345,7 @@ export function KioskPage() {
         payload: {
           client_event_id: clientEventId,
           membership_id: member?.membership_id ?? targetMembershipId,
-          token: rawToken.startsWith("offline-member:") ? null : rawToken,
+          token: rawToken,
           direction,
           scan_result: scanResult,
           deny_reason: denyReason,
@@ -537,7 +536,7 @@ export function KioskPage() {
               ) : (
                 <>
                   <Wifi className="h-3.5 w-3.5" aria-hidden="true" />
-                  Online Turnstile
+                  Online Speed Gate
                 </>
               )}
             </button>
@@ -555,12 +554,13 @@ export function KioskPage() {
             <div className="flex items-center gap-2.5">
               <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>
-                <strong>Offline Mode Active:</strong> Scans validate locally
-                against{" "}
+                <strong>Offline Mode Active:</strong> Scans receive{" "}
+                <strong>provisional</strong> checks against{" "}
                 <strong className="tabular-nums">
                   {snapshot?.members.length ?? 0}
                 </strong>{" "}
-                cached active memberships and queue in IndexedDB for sync.
+                cached active memberships and queue in IndexedDB for server sync
+                and final signature verification.
               </span>
             </div>
             <span className="font-semibold tabular-nums">
@@ -607,10 +607,10 @@ export function KioskPage() {
           </div>
         ) : null}
 
-        {/* Turnstile Verdict Banner */}
+        {/* Speed Gate Verdict Banner */}
         {verdict ? (
           <section
-            aria-label="Turnstile scan verdict"
+            aria-label="Entrance gate scan verdict"
             role="status"
             className={`rounded-2xl border p-6 ${
               verdict.scan_result === "allow"
@@ -634,9 +634,13 @@ export function KioskPage() {
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-lg font-semibold uppercase tracking-tight">
-                      {verdict.scan_result === "allow"
-                        ? "Access Granted"
-                        : "Access Denied"}
+                      {verdict.mode === "offline"
+                        ? verdict.scan_result === "allow"
+                          ? "Provisional Allow"
+                          : "Provisional Deny"
+                        : verdict.scan_result === "allow"
+                          ? "Access Granted"
+                          : "Access Denied"}
                     </span>
                     <span className="rounded-full bg-white/80 px-2.5 py-0.5 text-[11px] font-semibold uppercase text-[#111111]">
                       {verdict.direction}
@@ -648,7 +652,7 @@ export function KioskPage() {
                     ) : null}
                     {verdict.queued_offline ? (
                       <span className="rounded-full bg-[#D97706] px-2.5 py-0.5 text-[11px] font-semibold text-white">
-                        OFFLINE QUEUED
+                        PROVISIONAL · PENDING SERVER SYNC
                       </span>
                     ) : null}
                   </div>
@@ -680,13 +684,13 @@ export function KioskPage() {
           </section>
 
           <section
-            aria-label="Token Simulator and Turnstile Controls"
+            aria-label="Token Simulator and Speed Gate Controls"
             className="flex min-w-0 flex-col justify-between rounded-2xl border border-[#E2E2DF] bg-white p-5 sm:p-6"
           >
             <div className="space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E2DF] pb-4">
                 <div>
-                  <p className="text-xs text-[#5F5F5C]">(Turnstile Simulator)</p>
+                  <p className="text-xs text-[#5F5F5C]">(Gate Simulator)</p>
                   <h2 className="mt-1 text-lg font-medium text-[#111111]">
                     Direction &amp; Token Input
                   </h2>
@@ -760,8 +764,12 @@ export function KioskPage() {
                   {validating
                     ? "Validating..."
                     : offlineMode
-                      ? `Validate Offline (${direction})`
-                      : `Validate Turnstile (${direction})`}
+                      ? direction === "entry"
+                        ? "Check Offline Entry (Provisional)"
+                        : "Check Offline Exit (Provisional)"
+                      : direction === "entry"
+                        ? "Validate Gate Entry"
+                        : "Validate Gate Exit"}
                 </button>
               </form>
 
@@ -774,21 +782,6 @@ export function KioskPage() {
                 >
                   Simulate Forged QR
                 </button>
-
-                {offlineMode && snapshot && snapshot.members.length > 0 ? (
-                  <button
-                    type="button"
-                    disabled={validating}
-                    onClick={() =>
-                      void handleValidateToken(
-                        `offline-member:${snapshot.members[0]?.membership_id ?? ""}`,
-                      )
-                    }
-                    className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[#D97706]/35 bg-[#D97706]/10 px-3.5 py-1.5 text-xs font-medium text-[#92400E]"
-                  >
-                    Test Cached Member ({snapshot.members[0]?.member_name})
-                  </button>
-                ) : null}
 
                 <button
                   type="button"

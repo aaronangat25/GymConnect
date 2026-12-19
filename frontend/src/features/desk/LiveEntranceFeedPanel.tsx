@@ -82,7 +82,7 @@ export function LiveEntranceFeedPanel({
     >
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E2DF] pb-4">
         <div>
-          <p className="text-xs text-[#5F5F5C]">(Turnstile Telemetry)</p>
+          <p className="text-xs text-[#5F5F5C]">(Entrance Gate Telemetry)</p>
           <h2 className="mt-1 text-lg font-medium text-[#111111]">
             Live entrance reader feed
           </h2>

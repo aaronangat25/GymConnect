@@ -1,6 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
@@ -208,11 +208,24 @@ async def rotate_refresh_token(
     token_row = result.scalar_one_or_none()
 
     now = datetime.now(UTC)
-    if (
-        token_row is None
-        or token_row.revoked_at is not None
-        or _as_utc(token_row.expires_at) <= now
-    ):
+    if token_row is not None and token_row.revoked_at is not None:
+        # Refresh token reuse detected: revoke all active tokens for this user.
+        await db.execute(
+            update(RefreshToken)
+            .where(
+                RefreshToken.user_id == token_row.user_id,
+                RefreshToken.revoked_at.is_(None),
+            )
+            .values(revoked_at=now)
+        )
+        await db.commit()
+        raise AppError(
+            status_code=401,
+            code="INVALID_REFRESH_TOKEN",
+            message="Refresh token reuse detected. All active sessions have been revoked.",
+        )
+
+    if token_row is None or _as_utc(token_row.expires_at) <= now:
         raise AppError(
             status_code=401,
             code="INVALID_REFRESH_TOKEN",

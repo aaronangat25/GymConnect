@@ -151,7 +151,7 @@ export function WebcamQrScanner({
           <div className="flex min-h-56 flex-col items-center justify-center px-6 py-8 text-center text-white/80">
             <Camera className="h-8 w-8 text-[#FF5A1F]" aria-hidden="true" />
             <p className="mt-3 text-sm font-medium text-white">
-              Turnstile camera standby
+              Speed gate camera standby
             </p>
             <p className="mt-1 max-w-xs text-xs text-white/60">
               Click Start camera to scan member QR codes, or paste a token into the

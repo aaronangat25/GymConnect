@@ -49,7 +49,7 @@ export function FacilitiesLedger() {
           <RevealOnScroll variant="fade-up" delayMs={90} className="lg:col-span-5 lg:pb-1">
             <p className="text-sm leading-relaxed text-[#5F5F5C]">
               IronPulse pairs architectural training spaces with GymConnect—our unified operating
-              layer for live occupancy, contactless QR turnstiles, coaching schedules, and counter
+              layer for live occupancy, contactless QR speed gates, coaching schedules, and counter
               inventory across Metro Manila and Cavite.
             </p>
           </RevealOnScroll>

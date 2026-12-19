@@ -1,8 +1,11 @@
 from functools import lru_cache
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_DEV_JWT_SECRET = "dev-only-jwt-secret-change-me-in-production-32chars"
+_DEV_QR_HMAC_SECRET = "dev-only-qr-hmac-secret-change-me-in-prod-32chars"
 
 
 class Settings(BaseSettings):
@@ -20,8 +23,9 @@ class Settings(BaseSettings):
         "postgresql+asyncpg://gymconnect:gymconnect@localhost:5432/gymconnect"
     )
 
-    jwt_secret: str = "dev-only-jwt-secret-change-me-in-production-32chars"
-    qr_hmac_secret: str = "dev-only-qr-hmac-secret-change-me-in-prod-32chars"
+    jwt_secret: str = _DEV_JWT_SECRET
+    qr_hmac_secret: str = _DEV_QR_HMAC_SECRET
+    payment_webhook_secret: str = ""
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 15
     refresh_token_expire_days: int = 7
@@ -45,6 +49,33 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return [origin.strip() for origin in value.split(",") if origin.strip()]
         return value
+
+    @model_validator(mode="after")
+    def validate_production_secrets(self) -> Self:
+        if self.environment == "production":
+            if (
+                not self.jwt_secret
+                or self.jwt_secret == _DEV_JWT_SECRET
+                or len(self.jwt_secret) < 32
+            ):
+                raise ValueError(
+                    "JWT_SECRET must be set to a strong secret (>= 32 chars) in production."
+                )
+            if (
+                not self.qr_hmac_secret
+                or self.qr_hmac_secret == _DEV_QR_HMAC_SECRET
+                or len(self.qr_hmac_secret) < 32
+            ):
+                raise ValueError(
+                    "QR_HMAC_SECRET must be set to a strong secret (>= 32 chars) in production."
+                )
+            if self.payment_webhook_secret and len(self.payment_webhook_secret) < 32:
+                raise ValueError(
+                    "PAYMENT_WEBHOOK_SECRET must be at least 32 characters when configured."
+                )
+            if not self.cookie_secure:
+                raise ValueError("COOKIE_SECURE must be true in production.")
+        return self
 
 
 @lru_cache(maxsize=1)

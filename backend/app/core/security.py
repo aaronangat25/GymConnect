@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import secrets
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
@@ -76,12 +77,28 @@ def verify_qr_signature(signed_token: str) -> str | None:
     return None
 
 
-def sign_payment_webhook(payment_id: UUID, user_id: UUID | None) -> str:
-    """Compute an HMAC-SHA256 hex signature for simulated payment webhooks."""
+def _get_payment_webhook_key() -> bytes:
+    """Return a dedicated HMAC key for payment checkout tokens."""
     settings = get_settings()
-    payload = f"payment:{payment_id}:{user_id or 'anon'}"
+    if settings.payment_webhook_secret:
+        return settings.payment_webhook_secret.encode("utf-8")
     return hmac.new(
-        settings.qr_hmac_secret.encode("utf-8"),
+        settings.jwt_secret.encode("utf-8"),
+        b"payment_webhook",
+        hashlib.sha256,
+    ).digest()
+
+
+def sign_payment_webhook(
+    payment_id: UUID,
+    user_id: UUID | None,
+    amount_php: Decimal,
+) -> str:
+    """Compute an HMAC-SHA256 hex signature bound to payment, user, and amount."""
+    normalized_amount = f"{Decimal(amount_php).quantize(Decimal('0.01'))}"
+    payload = f"payment:{payment_id}:{user_id or 'anon'}:{normalized_amount}"
+    return hmac.new(
+        _get_payment_webhook_key(),
         payload.encode("utf-8"),
         hashlib.sha256,
     ).hexdigest()
@@ -90,8 +107,9 @@ def sign_payment_webhook(payment_id: UUID, user_id: UUID | None) -> str:
 def verify_payment_webhook_signature(
     payment_id: UUID,
     user_id: UUID | None,
+    amount_php: Decimal,
     signature: str,
 ) -> bool:
     """Verify the HMAC-SHA256 signature on a simulated payment webhook."""
-    expected = sign_payment_webhook(payment_id, user_id)
+    expected = sign_payment_webhook(payment_id, user_id, amount_php)
     return hmac.compare_digest(signature, expected)

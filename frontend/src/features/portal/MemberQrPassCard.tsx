@@ -101,13 +101,13 @@ export function MemberQrPassCard({
     >
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E2E2DF] pb-4">
         <div>
-          <p className="text-xs text-[#5F5F5C]">(Smart Turnstile Pass)</p>
+          <p className="text-xs text-[#5F5F5C]">(Smart Gate Pass)</p>
           <h2 className="mt-1 flex items-center gap-2 text-xl font-medium tracking-[-0.02em] text-[#111111]">
             <QrCode className="h-5 w-5 text-[#FF5A1F]" aria-hidden="true" />
             60-second single-use QR pass
           </h2>
           <p className="mt-1 text-xs text-[#5F5F5C]">
-            Scan at the IronPulse turnstile kiosk for entry or exit. Tokens expire
+            Scan at the IronPulse entrance gate kiosk for entry or exit. Tokens expire
             automatically after 60 seconds and cannot be reused.
           </p>
         </div>
@@ -263,7 +263,7 @@ export function MemberQrPassCard({
               </button>
               <span className="text-xs text-[#5F5F5C]">
                 {isInside
-                  ? "Next scan at the exit turnstile checks you out."
+                  ? "Next scan at the exit gate checks you out."
                   : "Rate limit: 6 passes per minute."}
               </span>
             </div>

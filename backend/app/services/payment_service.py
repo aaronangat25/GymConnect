@@ -6,6 +6,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.config import get_settings
 from app.core.dependencies import require_branch_scope
 from app.core.errors import AppError
 from app.core.security import verify_payment_webhook_signature
@@ -15,6 +16,7 @@ from app.models.enums import (
     MembershipStatus,
     OrderStatus,
     OrderType,
+    PaymentMethod,
     PaymentRefType,
     PaymentStatus,
     UserRole,
@@ -33,7 +35,59 @@ from app.schemas.payments import (
     SimulatePaymentWebhookResponse,
 )
 from app.services.audit_service import write_audit_log
-from app.services.commerce_service import restore_order_inventory
+from app.services.commerce_service import (
+    POS_DISCOUNT_APPROVAL_THRESHOLD,
+    restore_order_inventory,
+)
+
+
+async def _activate_membership_from_payment(
+    db: AsyncSession,
+    membership: Membership,
+    *,
+    today: date,
+) -> None:
+    """Activate a pending membership, extending from any active non-expired membership."""
+    existing_active: Membership | None = None
+    if membership.user_id is not None:
+        existing_active = (
+            await db.execute(
+                select(Membership)
+                .where(
+                    Membership.user_id == membership.user_id,
+                    Membership.id != membership.id,
+                    Membership.status == MembershipStatus.ACTIVE,
+                    Membership.end_date >= today,
+                )
+                .order_by(Membership.end_date.desc())
+                .with_for_update()
+            )
+        ).scalars().first()
+
+    if existing_active is not None:
+        membership.start_date = today
+        membership.end_date = existing_active.end_date + timedelta(
+            days=membership.plan.duration_days
+        )
+        membership.is_inside = existing_active.is_inside
+        membership.current_branch_id = existing_active.current_branch_id
+        existing_active.status = MembershipStatus.EXPIRED
+        existing_active.is_inside = False
+        existing_active.current_branch_id = None
+    else:
+        membership.start_date = today
+        membership.end_date = (
+            today
+            if membership.plan.duration_days == 1
+            else today + timedelta(days=membership.plan.duration_days)
+        )
+
+    membership.status = MembershipStatus.ACTIVE
+
+    if membership.user_id is not None:
+        member_user = await db.scalar(select(User).where(User.id == membership.user_id))
+        if member_user is not None and member_user.branch_id is None:
+            member_user.branch_id = membership.home_branch_id
 
 
 async def process_simulated_webhook(
@@ -43,6 +97,85 @@ async def process_simulated_webhook(
     *,
     ip_address: str | None = None,
 ) -> SimulatePaymentWebhookResponse:
+    if not get_settings().demo_mode:
+        raise AppError(
+            status_code=403,
+            code="DEMO_MODE_DISABLED",
+            message="Simulated payment webhook is disabled outside DEMO_MODE.",
+        )
+
+    # Peek payment unlocked so we can enforce authorization, signature, and
+    # consistent lock ordering (Order -> BranchInventory -> Payment).
+    payment_peek = await db.scalar(
+        select(Payment).where(Payment.id == payload.payment_id)
+    )
+    if payment_peek is None:
+        raise AppError(
+            status_code=404,
+            code="PAYMENT_NOT_FOUND",
+            message="Payment record was not found.",
+        )
+
+    if current_user.role == UserRole.CUSTOMER and payment_peek.user_id != current_user.id:
+        raise AppError(
+            status_code=403,
+            code="FORBIDDEN_RESOURCE",
+            message="You cannot trigger a payment webhook for another customer.",
+        )
+
+    if not verify_payment_webhook_signature(
+        payment_peek.id,
+        payment_peek.user_id,
+        payment_peek.amount_php,
+        payload.signature,
+    ):
+        raise AppError(
+            status_code=403,
+            code="INVALID_WEBHOOK_SIGNATURE",
+            message="Payment webhook HMAC signature verification failed.",
+        )
+
+    if payment_peek.payment_method == PaymentMethod.CASH:
+        raise AppError(
+            status_code=400,
+            code="INVALID_PAYMENT_METHOD",
+            message="Cash payments cannot be settled through the online payment webhook.",
+        )
+
+    if (
+        payment_peek.discount_amount_php > POS_DISCOUNT_APPROVAL_THRESHOLD
+        and payment_peek.approved_by is None
+    ):
+        raise AppError(
+            status_code=403,
+            code="MANAGER_APPROVAL_REQUIRED",
+            message=(
+                "Manager approval is required before settling a payment with a "
+                "discount exceeding ₱200."
+            ),
+        )
+
+    linked_order: Order | None = None
+    restored_inventory = False
+    if payment_peek.reference_type in {PaymentRefType.ORDER, PaymentRefType.POS_BUNDLE}:
+        linked_order = (
+            await db.execute(
+                select(Order)
+                .where(Order.id == payment_peek.reference_id)
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if payload.outcome == "failed" and linked_order is not None:
+            current_pay_status = await db.scalar(
+                select(Payment.status).where(Payment.id == payload.payment_id)
+            )
+            if (
+                current_pay_status == PaymentStatus.PENDING
+                and linked_order.order_status == OrderStatus.PENDING
+            ):
+                await restore_order_inventory(db, linked_order)
+                restored_inventory = True
+
     payment = (
         await db.execute(
             select(Payment)
@@ -51,27 +184,41 @@ async def process_simulated_webhook(
         )
     ).scalar_one_or_none()
     if payment is None:
+        if restored_inventory:
+            await db.rollback()
         raise AppError(
             status_code=404,
             code="PAYMENT_NOT_FOUND",
             message="Payment record was not found.",
         )
 
-    if current_user.role == UserRole.CUSTOMER and payment.user_id != current_user.id:
+    if payment.payment_method == PaymentMethod.CASH:
+        if restored_inventory:
+            await db.rollback()
         raise AppError(
-            status_code=403,
-            code="FORBIDDEN_RESOURCE",
-            message="You cannot trigger a payment webhook for another customer.",
+            status_code=400,
+            code="INVALID_PAYMENT_METHOD",
+            message="Cash payments cannot be settled through the online payment webhook.",
         )
 
-    if not verify_payment_webhook_signature(payment.id, payment.user_id, payload.signature):
+    if (
+        payment.discount_amount_php > POS_DISCOUNT_APPROVAL_THRESHOLD
+        and payment.approved_by is None
+    ):
+        if restored_inventory:
+            await db.rollback()
         raise AppError(
             status_code=403,
-            code="INVALID_WEBHOOK_SIGNATURE",
-            message="Payment webhook HMAC signature verification failed.",
+            code="MANAGER_APPROVAL_REQUIRED",
+            message=(
+                "Manager approval is required before settling a payment with a "
+                "discount exceeding ₱200."
+            ),
         )
 
     if payment.status == PaymentStatus.PAID:
+        if restored_inventory:
+            await db.rollback()
         if payload.outcome == "paid":
             existing_membership: Membership | None = None
             if payment.reference_type == PaymentRefType.MEMBERSHIP:
@@ -102,6 +249,8 @@ async def process_simulated_webhook(
         )
 
     if payment.status in {PaymentStatus.FAILED, PaymentStatus.REFUNDED}:
+        if restored_inventory:
+            await db.rollback()
         raise AppError(
             status_code=409,
             code="PAYMENT_ALREADY_FINALIZED",
@@ -129,17 +278,12 @@ async def process_simulated_webhook(
             if membership is not None and membership.status == MembershipStatus.PENDING:
                 membership.status = MembershipStatus.CANCELLED
             activated_membership = membership
-        elif payment.reference_type == PaymentRefType.ORDER:
-            order = (
-                await db.execute(
-                    select(Order)
-                    .where(Order.id == payment.reference_id)
-                    .with_for_update()
-                )
-            ).scalar_one_or_none()
-            if order is not None and order.order_status == OrderStatus.PENDING:
-                await restore_order_inventory(db, order)
-                order.order_status = OrderStatus.CANCELLED
+        elif (
+            payment.reference_type in {PaymentRefType.ORDER, PaymentRefType.POS_BUNDLE}
+            and linked_order is not None
+            and linked_order.order_status == OrderStatus.PENDING
+        ):
+            linked_order.order_status = OrderStatus.CANCELLED
 
         if payment.user_id is not None:
             db.add(
@@ -195,49 +339,8 @@ async def process_simulated_webhook(
                     message="Referenced membership for payment was not found.",
                 )
 
-            existing_active: Membership | None = None
-            if membership.user_id is not None:
-                existing_active = (
-                    await db.execute(
-                        select(Membership)
-                        .where(
-                            Membership.user_id == membership.user_id,
-                            Membership.id != membership.id,
-                            Membership.status == MembershipStatus.ACTIVE,
-                            Membership.end_date >= today,
-                        )
-                        .order_by(Membership.end_date.desc())
-                        .with_for_update()
-                    )
-                ).scalars().first()
-
-            if existing_active is not None:
-                membership.start_date = today
-                membership.end_date = existing_active.end_date + timedelta(
-                    days=membership.plan.duration_days
-                )
-                membership.is_inside = existing_active.is_inside
-                membership.current_branch_id = existing_active.current_branch_id
-                existing_active.status = MembershipStatus.EXPIRED
-                existing_active.is_inside = False
-                existing_active.current_branch_id = None
-            else:
-                membership.start_date = today
-                membership.end_date = (
-                    today
-                    if membership.plan.duration_days == 1
-                    else today + timedelta(days=membership.plan.duration_days)
-                )
-
-            membership.status = MembershipStatus.ACTIVE
+            await _activate_membership_from_payment(db, membership, today=today)
             activated_membership = membership
-
-            if membership.user_id is not None:
-                member_user = await db.scalar(
-                    select(User).where(User.id == membership.user_id)
-                )
-                if member_user is not None and member_user.branch_id is None:
-                    member_user.branch_id = membership.home_branch_id
 
             if payment.user_id is not None:
                 db.add(
@@ -254,32 +357,28 @@ async def process_simulated_webhook(
                         sent_at=now,
                     )
                 )
-        elif payment.reference_type == PaymentRefType.ORDER:
-            order = (
-                await db.execute(
-                    select(Order)
-                    .where(Order.id == payment.reference_id)
-                    .with_for_update()
-                )
-            ).scalar_one_or_none()
-            if order is not None and order.order_status == OrderStatus.PENDING:
-                order.order_status = OrderStatus.PAID
-                order.expires_at = None
-                if payment.user_id is not None:
-                    db.add(
-                        Notification(
-                            user_id=payment.user_id,
-                            branch_id=payment.branch_id,
-                            channel="in_app",
-                            type="order_paid",
-                            title=f"Order Paid & Confirmed — {order.order_code}",
-                            body=(
-                                f"Payment {payment.receipt_number} confirmed. "
-                                "Branch inventory staff are preparing your pickup order."
-                            ),
-                            sent_at=now,
-                        )
+        elif (
+            payment.reference_type == PaymentRefType.ORDER
+            and linked_order is not None
+            and linked_order.order_status == OrderStatus.PENDING
+        ):
+            linked_order.order_status = OrderStatus.PAID
+            linked_order.expires_at = None
+            if payment.user_id is not None:
+                db.add(
+                    Notification(
+                        user_id=payment.user_id,
+                        branch_id=payment.branch_id,
+                        channel="in_app",
+                        type="order_paid",
+                        title=f"Order Paid & Confirmed — {linked_order.order_code}",
+                        body=(
+                            f"Payment {payment.receipt_number} confirmed. "
+                            "Branch inventory staff are preparing your pickup order."
+                        ),
+                        sent_at=now,
                     )
+                )
 
         write_audit_log(
             db,
@@ -505,6 +604,39 @@ async def decide_payment_approval(
     *,
     ip_address: str | None = None,
 ) -> PaymentApprovalItem:
+    # Peek payment unlocked so we enforce branch scope and consistent lock ordering
+    # (Order -> BranchInventory -> Payment).
+    payment_peek = await db.scalar(select(Payment).where(Payment.id == payment_id))
+    if payment_peek is None:
+        raise AppError(
+            status_code=404,
+            code="PAYMENT_NOT_FOUND",
+            message="Payment record was not found.",
+        )
+
+    require_branch_scope(current_user, payment_peek.branch_id)
+
+    linked_order: Order | None = None
+    restored_inventory = False
+    if payment_peek.reference_type in {PaymentRefType.ORDER, PaymentRefType.POS_BUNDLE}:
+        linked_order = (
+            await db.execute(
+                select(Order)
+                .where(Order.id == payment_peek.reference_id)
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if payload.action == "reject" and linked_order is not None:
+            current_pay_status = await db.scalar(
+                select(Payment.status).where(Payment.id == payment_id)
+            )
+            if (
+                current_pay_status == PaymentStatus.PENDING
+                and linked_order.order_status == OrderStatus.PENDING
+            ):
+                await restore_order_inventory(db, linked_order)
+                restored_inventory = True
+
     payment = (
         await db.execute(
             select(Payment)
@@ -513,13 +645,13 @@ async def decide_payment_approval(
         )
     ).scalar_one_or_none()
     if payment is None:
+        if restored_inventory:
+            await db.rollback()
         raise AppError(
             status_code=404,
             code="PAYMENT_NOT_FOUND",
             message="Payment record was not found.",
         )
-
-    require_branch_scope(current_user, payment.branch_id)
 
     old_value = {
         "status": payment.status.value,
@@ -528,35 +660,61 @@ async def decide_payment_approval(
     }
 
     now = datetime.now(UTC)
+    today = date.today()
     if payload.action == "approve":
-        if payment.status == PaymentStatus.PENDING:
-            payment.status = PaymentStatus.PAID
-            payment.paid_at = now
-            if payment.reference_type in {PaymentRefType.ORDER, PaymentRefType.POS_BUNDLE}:
-                linked_order = (
-                    await db.execute(
-                        select(Order)
-                        .where(Order.id == payment.reference_id)
-                        .with_for_update()
-                    )
-                ).scalar_one_or_none()
-                if linked_order is not None and linked_order.order_status == OrderStatus.PENDING:
-                    linked_order.order_status = (
-                        OrderStatus.COMPLETED
-                        if linked_order.order_type == OrderType.POS_COUNTER
-                        else OrderStatus.PAID
-                    )
-        elif payment.status == PaymentStatus.PAID:
-            payment.status = PaymentStatus.REFUNDED
-        else:
+        if payment.status == PaymentStatus.PAID:
+            raise AppError(
+                status_code=409,
+                code="ALREADY_PAID",
+                message="Payment is already paid and cannot be approved again.",
+            )
+        if payment.status != PaymentStatus.PENDING:
             raise AppError(
                 status_code=409,
                 code="PAYMENT_NOT_APPROVABLE",
                 message=f"Cannot approve payment in '{payment.status.value}' status.",
             )
+        payment.status = PaymentStatus.PAID
+        payment.paid_at = now
+        if payment.reference_type in {PaymentRefType.ORDER, PaymentRefType.POS_BUNDLE}:
+            if linked_order is not None and linked_order.order_status == OrderStatus.PENDING:
+                linked_order.order_status = (
+                    OrderStatus.COMPLETED
+                    if linked_order.order_type == OrderType.POS_COUNTER
+                    else OrderStatus.PAID
+                )
+                linked_order.expires_at = None
+        elif payment.reference_type == PaymentRefType.MEMBERSHIP:
+            membership = (
+                await db.execute(
+                    select(Membership)
+                    .options(selectinload(Membership.plan))
+                    .where(Membership.id == payment.reference_id)
+                    .with_for_update()
+                )
+            ).scalar_one_or_none()
+            if membership is not None and membership.status == MembershipStatus.PENDING:
+                await _activate_membership_from_payment(db, membership, today=today)
+                if payment.user_id is not None:
+                    db.add(
+                        Notification(
+                            user_id=payment.user_id,
+                            branch_id=payment.branch_id,
+                            channel="in_app",
+                            type="payment_receipt",
+                            title=f"Membership Active — {payment.receipt_number}",
+                            body=(
+                                f"{membership.plan.name} is active through "
+                                f"{membership.end_date}. Your 60-second QR pass is now unlocked."
+                            ),
+                            sent_at=now,
+                        )
+                    )
         payment.approved_by = current_user.id
     else:
         if payment.status not in {PaymentStatus.PENDING, PaymentStatus.PAID}:
+            if restored_inventory:
+                await db.rollback()
             raise AppError(
                 status_code=409,
                 code="PAYMENT_NOT_APPROVABLE",
@@ -565,16 +723,25 @@ async def decide_payment_approval(
         if payment.status == PaymentStatus.PENDING:
             payment.status = PaymentStatus.FAILED
             if payment.reference_type in {PaymentRefType.ORDER, PaymentRefType.POS_BUNDLE}:
-                linked_order = (
+                if linked_order is not None and linked_order.order_status == OrderStatus.PENDING:
+                    linked_order.order_status = OrderStatus.CANCELLED
+            elif payment.reference_type == PaymentRefType.MEMBERSHIP:
+                membership = (
                     await db.execute(
-                        select(Order)
-                        .where(Order.id == payment.reference_id)
+                        select(Membership)
+                        .where(Membership.id == payment.reference_id)
                         .with_for_update()
                     )
                 ).scalar_one_or_none()
-                if linked_order is not None and linked_order.order_status == OrderStatus.PENDING:
-                    await restore_order_inventory(db, linked_order)
-                    linked_order.order_status = OrderStatus.CANCELLED
+                if membership is not None and membership.status == MembershipStatus.PENDING:
+                    membership.status = MembershipStatus.CANCELLED
+        elif restored_inventory:
+            await db.rollback()
+            raise AppError(
+                status_code=409,
+                code="PAYMENT_STATE_CHANGED",
+                message="Payment status changed concurrently. Please retry.",
+            )
         payment.approved_by = current_user.id
 
     write_audit_log(

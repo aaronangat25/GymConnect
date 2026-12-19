@@ -81,10 +81,10 @@ export function WorkspaceShell({
       : user?.branch_name ?? "No Home Branch Assigned";
 
   return (
-    <div className="min-h-screen overflow-x-clip bg-[#F5F5F4] text-[#111111] lg:h-dvh lg:overflow-hidden">
-      <div className="flex min-h-screen lg:h-full">
+    <div className="min-h-screen overflow-x-clip bg-[#F5F5F4] text-[#111111]">
+      <div className="flex min-h-screen">
         {/* Desktop Sidebar */}
-        <aside className="hidden w-68 shrink-0 flex-col border-r border-[#E2E2DF] bg-white lg:flex lg:h-full lg:overflow-y-auto">
+        <aside className="hidden w-68 shrink-0 flex-col border-r border-[#E2E2DF] bg-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:overflow-y-auto">
           <div className="border-b border-[#E2E2DF] px-6 py-5">
             <div className="flex items-center justify-between gap-2">
               <Link to="/" className="inline-flex items-center gap-2 text-[#111111]">
@@ -103,7 +103,10 @@ export function WorkspaceShell({
 
           <nav aria-label="Workspace modules" className="flex-1 space-y-1 p-3.5">
             {navItems.map((item) => {
-              const isActive = activeNavId ? activeNavId === item.id : Boolean(item.active);
+              const isActive =
+                activeNavId !== undefined
+                  ? activeNavId === item.id
+                  : Boolean(item.active);
               const classes = `flex min-h-11 w-full items-center justify-between gap-2 rounded-xl px-3.5 py-2 text-left text-sm transition ${
                 isActive
                   ? "bg-[#0A0A0A] font-medium text-white"
@@ -217,7 +220,10 @@ export function WorkspaceShell({
               </div>
               <nav aria-label="Mobile workspace modules" className="flex-1 space-y-1 p-3.5">
                 {navItems.map((item) => {
-                  const isActive = activeNavId ? activeNavId === item.id : Boolean(item.active);
+                  const isActive =
+                    activeNavId !== undefined
+                      ? activeNavId === item.id
+                      : Boolean(item.active);
                   const classes = `flex min-h-11 w-full items-center justify-between gap-2 rounded-xl px-3.5 py-2 text-left text-sm transition ${
                     isActive ? "bg-[#0A0A0A] font-medium text-white" : "text-[#5F5F5C]"
                   }`;
@@ -300,7 +306,7 @@ export function WorkspaceShell({
         ) : null}
 
         {/* Main Workspace Canvas */}
-        <div className="flex min-w-0 flex-1 flex-col lg:h-full lg:overflow-y-auto">
+        <div className="flex min-w-0 flex-1 flex-col">
           {/* Top Header */}
           <header className="sticky top-0 z-30 border-b border-[#E2E2DF] bg-white/95 backdrop-blur-sm">
             <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-8">

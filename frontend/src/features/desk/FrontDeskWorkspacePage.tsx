@@ -112,7 +112,7 @@ export function FrontDeskWorkspacePage({
   return (
     <>
       <WorkspaceShell
-        workspaceTitle="Front Desk & Turnstile Operations"
+        workspaceTitle="Front Desk & Gate Operations"
         workspaceCode="DESK"
         subtitle="Live QR entrance feed, member lookup, audited manual door overrides, and counter walk-in passes."
         showSessionBanner={false}
@@ -143,7 +143,7 @@ export function FrontDeskWorkspacePage({
           {
             label: "QR Replay Guard",
             value: "FOR UPDATE",
-            detail: "Atomic single-use turnstile lock",
+            detail: "Atomic single-use speed gate lock",
           },
           {
             label: "Walk-In Pass Rate",
@@ -155,7 +155,7 @@ export function FrontDeskWorkspacePage({
           <div className="min-w-0 space-y-6">
             {/* Desk Quick Actions Bar */}
             <section
-              aria-label="Turnstile quick controls"
+              aria-label="Entrance gate quick controls"
               className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2E2DF] bg-white px-5 py-4"
             >
               <div className="flex flex-wrap items-center gap-3">
@@ -176,7 +176,7 @@ export function FrontDeskWorkspacePage({
                   </label>
                 ) : (
                   <p className="text-xs text-[#5F5F5C]">
-                    Turnstile &amp; counter tools scoped to{" "}
+                    Speed gate &amp; counter tools scoped to{" "}
                     <strong className="font-medium text-[#111111]">
                       {activeBranchName}
                     </strong>

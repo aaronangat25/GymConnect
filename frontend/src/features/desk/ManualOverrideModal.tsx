@@ -103,7 +103,7 @@ export function ManualOverrideModal({
       onClose={() => {
         if (!submitting) onClose();
       }}
-      eyebrow="(Audited Turnstile Action)"
+      eyebrow="(Audited Gate Action)"
       title="Manual door override"
       subtitle="Every manual unlock writes an immutable audit log entry and entrance log record."
       maxWidthClass="max-w-lg"
@@ -116,7 +116,7 @@ export function ManualOverrideModal({
               <p className="font-semibold">
                 {targetMemberName
                   ? `Member: ${targetMemberName}`
-                  : "General Turnstile Override (No specific member attached)"}
+                  : "General Gate Override (No specific member attached)"}
               </p>
               <p>
                 Club: {branchName ?? "Assigned Branch"} · Action will be recorded under
@@ -162,7 +162,7 @@ export function ManualOverrideModal({
             Mandatory override reason
           </label>
           <p id={reasonHintId} className="text-[11px] text-[#5F5F5C]">
-            Examples: Member phone battery depleted, wheelchair turnstile assist,
+            Examples: Member phone battery depleted, wheelchair entrance gate assist,
             or emergency evacuation gate release.
           </p>
           <textarea
@@ -178,7 +178,7 @@ export function ManualOverrideModal({
                 ? `${reasonHintId} ${reasonErrorId}`
                 : reasonHintId
             }
-            placeholder="Describe why the turnstile is being manually overridden..."
+            placeholder="Describe why the entrance gate is being manually overridden..."
             className="w-full rounded-xl border border-[#E2E2DF] bg-white px-3.5 py-2.5 text-sm text-[#111111] placeholder:text-[#9E9E9E] focus:border-[#111111] focus:outline-none"
           />
           {inlineReasonError ? (

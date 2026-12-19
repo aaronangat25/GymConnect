@@ -413,17 +413,43 @@ export function MemberPortalPage({ initialTab = "overview" }: MemberPortalPagePr
         activeNavId={activeTab}
         onSelectNav={(id) => setActiveTab(id as PortalTabId)}
         navItems={[
-          { id: "overview", label: "Membership & Receipts", phase: "Live" },
-          { id: "plans", label: "Plans & Upgrade", phase: "Live" },
-          { id: "coaching", label: "Personal Coaching", phase: "Live" },
-          { id: "orders", label: "Pickup Orders", phase: "Live" },
+          {
+            id: "overview",
+            label: "Membership & Receipts",
+            phase: "Live",
+            active: activeTab === "overview",
+          },
+          {
+            id: "plans",
+            label: "Plans & Upgrade",
+            phase: "Live",
+            active: activeTab === "plans",
+          },
+          {
+            id: "coaching",
+            label: "Personal Coaching",
+            phase: "Live",
+            active: activeTab === "coaching",
+          },
+          {
+            id: "orders",
+            label: "Pickup Orders",
+            phase: "Live",
+            active: activeTab === "orders",
+          },
           {
             id: "notifications",
             label: "Notifications Inbox",
             phase: "Live",
             badge: unreadCount,
+            active: activeTab === "notifications",
           },
-          { id: "feedback", label: "Club Feedback", phase: "Live" },
+          {
+            id: "feedback",
+            label: "Club Feedback",
+            phase: "Live",
+            active: activeTab === "feedback",
+          },
         ]}
         kpis={kpis}
         extraContent={
@@ -778,7 +804,7 @@ export function MemberPortalPage({ initialTab = "overview" }: MemberPortalPagePr
                       <div className="flex items-center justify-between gap-2 border-b border-[#E2E2DF] pb-4">
                         <div>
                           <p className="text-xs text-[#5F5F5C]">
-                            (Turnstile Log)
+                            (Entrance Gate Log)
                           </p>
                           <h3 className="mt-0.5 text-lg font-medium text-[#111111]">
                             Attendance history

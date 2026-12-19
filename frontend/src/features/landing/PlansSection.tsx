@@ -243,7 +243,7 @@ export function PlansSection({ plans, loading, onSelectPlan }: PlansSectionProps
                 </h3>
                 <p className="mt-1.5 text-sm text-[#5F5F5C]">
                   {walkInPlan.description ??
-                    "Full single-day floor and locker access at any IronPulse branch with instant QR turnstile entry."}
+                    "Full single-day floor and locker access at any IronPulse branch with instant QR speed gate entry."}
                 </p>
               </div>
 

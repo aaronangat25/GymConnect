@@ -1,9 +1,12 @@
+import hashlib
+import json
 import secrets
 from collections import defaultdict, deque
 from datetime import UTC, date, datetime, time, timedelta, timezone
 from uuid import UUID
 
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -11,7 +14,7 @@ from app.core.dependencies import require_branch_scope
 from app.core.errors import AppError
 from app.core.security import hash_token, sign_qr_payload, verify_qr_signature
 from app.models.core import Branch, User
-from app.models.enums import AccessScope, EntryMethod, MembershipStatus, ScanResult
+from app.models.enums import AccessScope, EntryMethod, MembershipStatus, ScanResult, UserRole
 from app.models.membership import AccessLog, Membership, MembershipPlan
 from app.schemas.qr import (
     AccessLogFeedItem,
@@ -498,6 +501,7 @@ async def perform_manual_override(
         membership = (
             await db.execute(
                 select(Membership)
+                .options(selectinload(Membership.plan))
                 .where(Membership.id == payload.membership_id)
                 .with_for_update()
             )
@@ -508,6 +512,20 @@ async def perform_manual_override(
                 code="MEMBERSHIP_NOT_FOUND",
                 message="Target membership was not found.",
             )
+        if current_user.role != UserRole.SUPER_ADMIN:
+            is_branch_eligible = (
+                membership.plan.access_scope == AccessScope.ALL_BRANCHES
+                or membership.home_branch_id == branch.id
+                or membership.current_branch_id == branch.id
+            )
+            if not is_branch_eligible:
+                raise AppError(
+                    status_code=403,
+                    code="CROSS_BRANCH_FORBIDDEN",
+                    message=(
+                        "This membership is not eligible for manual override at this branch."
+                    ),
+                )
         member_name = await _resolve_member_name(db, membership)
         old_state = {
             "is_inside": membership.is_inside,
@@ -627,7 +645,32 @@ async def get_offline_snapshot(
     ]
 
     inside_count = await _branch_inside_count(db, branch.id)
-    sig_payload = f"snapshot:{branch.id}:{len(members)}:{int(now.timestamp())}"
+    canonical_payload = {
+        "branch_id": str(branch.id),
+        "generated_at": now.isoformat(),
+        "members": sorted(
+            (
+                {
+                    "membership_id": str(m.membership_id),
+                    "access_scope": m.access_scope.value,
+                    "home_branch_id": str(m.home_branch_id),
+                    "status": m.status.value,
+                    "end_date": m.end_date.isoformat(),
+                    "is_inside": m.is_inside,
+                    "current_branch_id": (
+                        str(m.current_branch_id) if m.current_branch_id else None
+                    ),
+                    "is_walk_in": m.is_walk_in,
+                }
+                for m in members
+            ),
+            key=lambda entry: entry["membership_id"],
+        ),
+    }
+    canonical_hash = hashlib.sha256(
+        json.dumps(canonical_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    sig_payload = f"snapshot:{branch.id}:{int(now.timestamp())}:{canonical_hash}"
     snapshot_signature = sign_qr_payload(sig_payload).rsplit(".", 1)[1]
 
     return OfflineSnapshotResponse(
@@ -698,23 +741,6 @@ async def sync_offline_scans(
             )
             continue
 
-        resolved_membership_id = event.membership_id
-        if resolved_membership_id is None and event.token:
-            parsed = parse_and_verify_qr_token(event.token)
-            if parsed is not None:
-                resolved_membership_id = parsed[0]
-
-        membership: Membership | None = None
-        if resolved_membership_id is not None:
-            membership = (
-                await db.execute(
-                    select(Membership)
-                    .options(selectinload(Membership.plan))
-                    .where(Membership.id == resolved_membership_id)
-                    .with_for_update()
-                )
-            ).scalar_one_or_none()
-
         entry_method = (
             EntryMethod.QR_ENTRY if event.direction == "entry" else EntryMethod.QR_EXIT
         )
@@ -724,8 +750,45 @@ async def sync_offline_scans(
         status_label: str = "synced"
         note: str | None = None
 
-        if event.scan_result == ScanResult.ALLOW:
-            if membership is None:
+        verified_membership_id: UUID | None = None
+        token_valid = False
+        if event.token:
+            parsed = parse_and_verify_qr_token(event.token)
+            if parsed is not None:
+                parsed_mid = parsed[0]
+                if event.membership_id is None or event.membership_id == parsed_mid:
+                    verified_membership_id = parsed_mid
+                    token_valid = True
+
+        membership: Membership | None = None
+        if verified_membership_id is not None:
+            membership = (
+                await db.execute(
+                    select(Membership)
+                    .options(selectinload(Membership.plan))
+                    .where(Membership.id == verified_membership_id)
+                    .with_for_update()
+                )
+            ).scalar_one_or_none()
+        elif event.scan_result == ScanResult.DENY and not event.token and event.membership_id:
+            membership = await db.scalar(
+                select(Membership)
+                .options(selectinload(Membership.plan))
+                .where(Membership.id == event.membership_id)
+            )
+
+        if event_scanned_at > now + timedelta(minutes=5):
+            final_result = ScanResult.DENY
+            final_deny_reason = "FUTURE_TIMESTAMP"
+            status_label = "conflict"
+            note = "Offline scan timestamp is more than 5 minutes in the future."
+        elif event.scan_result == ScanResult.ALLOW:
+            if not token_valid:
+                final_result = ScanResult.DENY
+                final_deny_reason = "INVALID_OFFLINE_TOKEN"
+                status_label = "conflict"
+                note = "Offline allow event is missing or failed QR signature verification."
+            elif membership is None:
                 final_result = ScanResult.DENY
                 final_deny_reason = "MEMBERSHIP_NOT_FOUND"
                 status_label = "conflict"
@@ -751,6 +814,25 @@ async def sync_offline_scans(
                 final_deny_reason = "BRANCH_NOT_INCLUDED"
                 status_label = "conflict"
                 note = "Single-branch plan does not include this branch."
+            elif event.direction == "entry" and membership.is_inside:
+                final_result = ScanResult.DENY
+                final_deny_reason = "ALREADY_INSIDE"
+                status_label = "conflict"
+                note = "Member is already checked in on server."
+            elif event.direction == "exit" and not membership.is_inside:
+                final_result = ScanResult.DENY
+                final_deny_reason = "NOT_INSIDE"
+                status_label = "conflict"
+                note = "Member has no active check-in on server."
+            elif (
+                event.direction == "exit"
+                and membership.current_branch_id is not None
+                and membership.current_branch_id != branch.id
+            ):
+                final_result = ScanResult.DENY
+                final_deny_reason = "WRONG_EXIT_BRANCH"
+                status_label = "conflict"
+                note = "Member is checked in at a different branch."
             else:
                 if event.direction == "entry":
                     membership.is_inside = True
@@ -769,8 +851,26 @@ async def sync_offline_scans(
             synced_at=now,
             client_event_id=event.client_event_id,
         )
-        db.add(access_log)
-        await db.flush()
+        try:
+            async with db.begin_nested():
+                db.add(access_log)
+                await db.flush()
+        except IntegrityError:
+            duplicate_count += 1
+            existing_dup = await db.scalar(
+                select(AccessLog).where(AccessLog.client_event_id == event.client_event_id)
+            )
+            results.append(
+                OfflineSyncEventResult(
+                    client_event_id=event.client_event_id,
+                    status="duplicate",
+                    access_log_id=existing_dup.id if existing_dup else None,
+                    scan_result=existing_dup.scan_result if existing_dup else final_result,
+                    deny_reason=existing_dup.deny_reason if existing_dup else final_deny_reason,
+                    note="Already synced concurrently.",
+                )
+            )
+            continue
 
         if status_label == "conflict":
             conflict_count += 1

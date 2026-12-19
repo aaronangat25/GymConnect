@@ -486,6 +486,10 @@ async def test_offline_snapshot_and_idempotent_sync(
         assert "phone" not in member
 
     alex_entry = next(m for m in snap["members"] if m["member_name"] == "Alex Rivera")
+    alex_token = build_signed_qr_token(
+        uuid4().__class__(alex_entry["membership_id"]),
+        datetime.now(UTC) + timedelta(minutes=1),
+    )
     event_id_1 = str(uuid4())
     event_id_2 = str(uuid4())
     device_time = (datetime.now(UTC) - timedelta(minutes=8)).isoformat()
@@ -495,6 +499,7 @@ async def test_offline_snapshot_and_idempotent_sync(
             {
                 "client_event_id": event_id_1,
                 "membership_id": alex_entry["membership_id"],
+                "token": alex_token,
                 "direction": "entry",
                 "scan_result": "allow",
                 "scanned_at": device_time,

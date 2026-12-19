@@ -42,6 +42,26 @@ from app.services.audit_service import write_audit_log
 from app.services.qr_service import build_signed_qr_token, manila_end_of_day_utc
 
 
+def _escape_ilike(term: str) -> str:
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _mask_email(email: str | None) -> str | None:
+    if not email or "@" not in email:
+        return None
+    local, domain = email.split("@", 1)
+    prefix = local[:1] if local else ""
+    return f"{prefix}***@{domain}"
+
+
+def _mask_phone(phone: str | None) -> str | None:
+    if not phone:
+        return None
+    if len(phone) <= 4:
+        return "***"
+    return f"***{phone[-4:]}"
+
+
 def _freeze_days(start_date: date, end_date: date) -> int:
     return (end_date - start_date).days + 1
 
@@ -277,7 +297,7 @@ async def create_subscription_checkout(
     db.add(payment)
     await db.commit()
 
-    checkout_token = sign_payment_webhook(payment.id, current_user.id)
+    checkout_token = sign_payment_webhook(payment.id, current_user.id, payment.amount_php)
     return SubscribeResponse(
         membership_id=membership.id,
         payment_id=payment.id,
@@ -321,18 +341,19 @@ async def lookup_memberships(
                 )
             )
 
-    if q and q.strip():
-        term = q.strip()
-        pattern = f"%{term}%"
+    cleaned_query = q.strip() if q else ""
+    is_bulk_browse = len(cleaned_query) < 2
+    if cleaned_query:
+        escaped_pattern = f"%{_escape_ilike(cleaned_query)}%"
         search_filters = [
-            User.full_name.ilike(pattern),
-            User.email.ilike(pattern),
-            User.phone.ilike(pattern),
-            Membership.client_name.ilike(pattern),
-            Membership.client_contact.ilike(pattern),
+            User.full_name.ilike(escaped_pattern, escape="\\"),
+            User.email.ilike(escaped_pattern, escape="\\"),
+            User.phone.ilike(escaped_pattern, escape="\\"),
+            Membership.client_name.ilike(escaped_pattern, escape="\\"),
+            Membership.client_contact.ilike(escaped_pattern, escape="\\"),
         ]
         try:
-            parsed_uuid = UUID(term)
+            parsed_uuid = UUID(cleaned_query)
         except ValueError:
             parsed_uuid = None
         if parsed_uuid is not None:
@@ -352,29 +373,41 @@ async def lookup_memberships(
         )
     ).all()
 
-    items = [
-        MemberLookupItem(
-            user_id=user.id if user else None,
-            full_name=(
-                user.full_name
-                if user
-                else (membership.client_name or "Walk-In Guest")
-            ),
-            email=user.email if user else None,
-            phone=user.phone if user else membership.client_contact,
-            membership_id=membership.id,
-            plan_name=plan.name,
-            access_scope=plan.access_scope,
-            home_branch_id=membership.home_branch_id,
-            home_branch_name=branch.name,
-            status=membership.status,
-            start_date=membership.start_date,
-            end_date=membership.end_date,
-            days_remaining=_compute_days_remaining(membership, today),
-            is_inside=membership.is_inside,
+    items: list[MemberLookupItem] = []
+    for membership, plan, branch, user in paged_rows:
+        raw_email = user.email if user else None
+        raw_phone = user.phone if user else membership.client_contact
+        should_mask = (
+            is_bulk_browse
+            and current_user.role != UserRole.SUPER_ADMIN
+            and scoped_branch_id is not None
+            and membership.home_branch_id != scoped_branch_id
+            and not (
+                membership.is_inside and membership.current_branch_id == scoped_branch_id
+            )
         )
-        for membership, plan, branch, user in paged_rows
-    ]
+        items.append(
+            MemberLookupItem(
+                user_id=user.id if user else None,
+                full_name=(
+                    user.full_name
+                    if user
+                    else (membership.client_name or "Walk-In Guest")
+                ),
+                email=_mask_email(raw_email) if should_mask else raw_email,
+                phone=_mask_phone(raw_phone) if should_mask else raw_phone,
+                membership_id=membership.id,
+                plan_name=plan.name,
+                access_scope=plan.access_scope,
+                home_branch_id=membership.home_branch_id,
+                home_branch_name=branch.name,
+                status=membership.status,
+                start_date=membership.start_date,
+                end_date=membership.end_date,
+                days_remaining=_compute_days_remaining(membership, today),
+                is_inside=membership.is_inside,
+            )
+        )
 
     return PaginatedMemberLookupResponse(
         items=items,
