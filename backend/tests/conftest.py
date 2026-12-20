@@ -10,6 +10,10 @@ from app.db.base import Base
 from app.db.session import get_db
 from app.main import create_app
 from app.routers.system import reset_demo_rate_limiter_for_tests
+from app.services.ai_service import (
+    invalidate_ai_snapshot_cache,
+    reset_ai_rate_limiter_for_tests,
+)
 from app.services.qr_service import reset_qr_rate_limiters_for_tests
 
 
@@ -45,6 +49,8 @@ async def client(
     get_settings.cache_clear()
     reset_demo_rate_limiter_for_tests()
     reset_qr_rate_limiters_for_tests()
+    reset_ai_rate_limiter_for_tests()
+    invalidate_ai_snapshot_cache()
 
     app = create_app()
 
@@ -61,3 +67,5 @@ async def client(
     get_settings.cache_clear()
     reset_demo_rate_limiter_for_tests()
     reset_qr_rate_limiters_for_tests()
+    reset_ai_rate_limiter_for_tests()
+    invalidate_ai_snapshot_cache()

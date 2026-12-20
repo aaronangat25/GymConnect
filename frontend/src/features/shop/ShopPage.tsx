@@ -17,6 +17,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { ApiError } from "../../api/client";
 import { createPickupOrder } from "../../api/phase5";
 import { fetchBranches, fetchShopProducts } from "../../api/public";
+import { AiInquiryChatbot } from "../../components/AiInquiryChatbot";
 import { ModalDialog } from "../../components/ModalDialog";
 import { useAuth } from "../../context/AuthContext";
 import {
@@ -272,7 +273,7 @@ export function ShopPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-6 px-4 py-7 sm:px-8">
+      <main className="mx-auto max-w-6xl space-y-6 px-4 pb-24 pt-7 sm:px-8">
         {/* Filters Bar */}
         <section
           aria-label="Shop branch and category filters"
@@ -697,6 +698,12 @@ export function ShopPage() {
           />
         </>
       ) : null}
+
+      <AiInquiryChatbot
+        activeBranchId={selectedBranchId || null}
+        activeBranchName={activeBranchName || null}
+        onSelectBranch={(branchId) => setSelectedBranchId(branchId)}
+      />
     </div>
   );
 }

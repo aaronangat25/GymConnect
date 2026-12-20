@@ -7,6 +7,7 @@ import {
   fetchPlans,
   fetchShopProducts,
 } from "../../api/public";
+import { AiInquiryChatbot } from "../../components/AiInquiryChatbot";
 import { DemoResetModal } from "../../components/DemoUtilityBar";
 import { useAuth } from "../../context/AuthContext";
 import type {
@@ -289,6 +290,21 @@ export function LandingPage() {
         onClose={() => setResetModalOpen(false)}
         onResetComplete={handleResetComplete}
         surface="light"
+      />
+
+      <AiInquiryChatbot
+        activeBranchId={selectedBranchId}
+        activeBranchName={
+          branches.find((b) => b.id === selectedBranchId)?.name ?? null
+        }
+        onSelectBranch={handleSelectBranch}
+        onOpenAuth={(mode) => {
+          if (mode === "register") {
+            handleOpenJoin(null);
+          } else {
+            handleOpenSignIn(false);
+          }
+        }}
       />
     </div>
   );

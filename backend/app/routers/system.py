@@ -8,6 +8,7 @@ from app.core.config import get_settings
 from app.core.errors import AppError
 from app.db.session import get_db
 from app.schemas.system import DemoResetResponse, HealthResponse
+from app.services.ai_service import invalidate_ai_snapshot_cache
 from app.services.demo_seed import seed_demo_data
 
 router = APIRouter(tags=["System"])
@@ -62,6 +63,7 @@ async def demo_reset(db: AsyncSession = Depends(get_db)) -> DemoResetResponse:
         )
 
     counts = await seed_demo_data(db, force_reset=True)
+    invalidate_ai_snapshot_cache()
     _last_demo_reset_at = now
     return DemoResetResponse(
         status="reset_complete",

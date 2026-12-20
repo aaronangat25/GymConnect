@@ -99,10 +99,14 @@ export async function requestMembershipFreeze(
 export async function fetchBranchFreezes(
   accessToken: string,
   status?: FreezeStatus,
+  branchId?: string,
 ): Promise<FreezeListItem[]> {
   const query = new URLSearchParams();
   if (status) {
     query.set("status", status);
+  }
+  if (branchId) {
+    query.set("branch_id", branchId);
   }
   const suffix = query.toString() ? `?${query.toString()}` : "";
   return apiRequest(`/memberships/freezes${suffix}`, freezeListResponseSchema, {

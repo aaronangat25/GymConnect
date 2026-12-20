@@ -96,6 +96,14 @@ export function App() {
               </ProtectedRoute>
             }
           />
+          <Route
+            path="/admin/manage"
+            element={
+              <ProtectedRoute allowedRoles={["super_admin"]}>
+                <AdminWorkspacePage initialTab="crud" />
+              </ProtectedRoute>
+            }
+          />
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
