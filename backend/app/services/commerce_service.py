@@ -230,6 +230,7 @@ async def sweep_expired_pending_orders(
     db: AsyncSession,
     *,
     branch_id: UUID | None = None,
+    customer_id: UUID | None = None,
     actor_id: UUID | None = None,
     commit: bool = True,
 ) -> SweepExpiredResponse:
@@ -247,6 +248,8 @@ async def sweep_expired_pending_orders(
     )
     if branch_id is not None:
         stmt = stmt.where(Order.branch_id == branch_id)
+    if customer_id is not None:
+        stmt = stmt.where(Order.customer_id == customer_id)
 
     expired_orders = list((await db.execute(stmt)).scalars().all())
     if not expired_orders:
@@ -523,7 +526,7 @@ async def _create_pickup_order_impl(
 
 
 async def list_my_orders(db: AsyncSession, current_user: User) -> list[OrderSummary]:
-    await sweep_expired_pending_orders(db)
+    await sweep_expired_pending_orders(db, customer_id=current_user.id)
     orders = list(
         (
             await db.execute(

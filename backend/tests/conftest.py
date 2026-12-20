@@ -14,6 +14,7 @@ from app.services.ai_service import (
     invalidate_ai_snapshot_cache,
     reset_ai_rate_limiter_for_tests,
 )
+from app.services.auth_service import reset_auth_rate_limiter_for_tests
 from app.services.qr_service import reset_qr_rate_limiters_for_tests
 
 
@@ -50,6 +51,7 @@ async def client(
     reset_demo_rate_limiter_for_tests()
     reset_qr_rate_limiters_for_tests()
     reset_ai_rate_limiter_for_tests()
+    reset_auth_rate_limiter_for_tests()
     invalidate_ai_snapshot_cache()
 
     app = create_app()
@@ -68,4 +70,5 @@ async def client(
     reset_demo_rate_limiter_for_tests()
     reset_qr_rate_limiters_for_tests()
     reset_ai_rate_limiter_for_tests()
+    reset_auth_rate_limiter_for_tests()
     invalidate_ai_snapshot_cache()

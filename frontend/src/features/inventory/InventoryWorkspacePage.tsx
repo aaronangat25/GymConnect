@@ -8,7 +8,7 @@ import {
   RefreshCw,
   SlidersHorizontal,
 } from "lucide-react";
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError } from "../../api/client";
 import {
@@ -67,6 +67,7 @@ export function InventoryWorkspacePage() {
   const [expiryInput, setExpiryInput] = useState<string>("");
   const [adjustReason, setAdjustReason] = useState<string>("");
   const [adjusting, setAdjusting] = useState<boolean>(false);
+  const latestRequestIdRef = useRef<number>(0);
 
   useEffect(() => {
     if (!isSuperAdmin) {
@@ -94,6 +95,8 @@ export function InventoryWorkspacePage() {
 
   const loadWorkspaceData = useCallback(async (): Promise<void> => {
     if (!accessToken) return;
+    const requestId = latestRequestIdRef.current + 1;
+    latestRequestIdRef.current = requestId;
     setLoading(true);
     setErrorMessage(null);
     try {
@@ -105,16 +108,20 @@ export function InventoryWorkspacePage() {
           expiring_soon_only: expiringOnly,
         }),
       ]);
+      if (latestRequestIdRef.current !== requestId) return;
       setOrders(queueData);
       setInventoryData(invData);
     } catch (error) {
+      if (latestRequestIdRef.current !== requestId) return;
       if (error instanceof ApiError) {
         setErrorMessage(error.message);
       } else {
         setErrorMessage("Unable to load branch inventory and pickup queue.");
       }
     } finally {
-      setLoading(false);
+      if (latestRequestIdRef.current === requestId) {
+        setLoading(false);
+      }
     }
   }, [accessToken, scopedBranchId, lowStockOnly, expiringOnly]);
 
@@ -224,6 +231,7 @@ export function InventoryWorkspacePage() {
     }
   }
 
+  const hasAlertFilters = lowStockOnly || expiringOnly;
   const activePickups = orders.filter((o) =>
     ["pending", "paid", "preparing", "ready_for_pickup"].includes(
       o.order_status,
@@ -530,6 +538,7 @@ export function InventoryWorkspacePage() {
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
+                      aria-pressed={lowStockOnly}
                       onClick={() => setLowStockOnly((p) => !p)}
                       className={`min-h-10 rounded-full px-3.5 py-1.5 text-xs font-medium ${
                         lowStockOnly
@@ -541,6 +550,7 @@ export function InventoryWorkspacePage() {
                     </button>
                     <button
                       type="button"
+                      aria-pressed={expiringOnly}
                       onClick={() => setExpiringOnly((p) => !p)}
                       className={`min-h-10 rounded-full px-3.5 py-1.5 text-xs font-medium ${
                         expiringOnly
@@ -554,10 +564,36 @@ export function InventoryWorkspacePage() {
                   </div>
                 </div>
 
-                {!inventoryData || inventoryData.items.length === 0 ? (
+                {loading && (!inventoryData || inventoryData.items.length === 0) ? (
                   <p className="py-10 text-center text-sm text-[#5F5F5C]">
-                    No inventory items match the active alert filters.
+                    Loading branch inventory...
                   </p>
+                ) : !inventoryData ? (
+                  <p className="py-10 text-center text-sm text-[#5F5F5C]">
+                    Branch inventory could not be loaded. Click Refresh to retry.
+                  </p>
+                ) : inventoryData.items.length === 0 ? (
+                  hasAlertFilters ? (
+                    <div className="space-y-3 py-10 text-center">
+                      <p className="text-sm text-[#5F5F5C]">
+                        No inventory items match the active alert filters.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLowStockOnly(false);
+                          setExpiringOnly(false);
+                        }}
+                        className="inline-flex min-h-10 items-center rounded-full border border-[#E2E2DF] bg-[#F5F5F4] px-4 py-1.5 text-xs font-medium text-[#111111] transition hover:bg-[#ECECE9]"
+                      >
+                        Show all branch SKUs
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="py-10 text-center text-sm text-[#5F5F5C]">
+                      No inventory SKUs are stocked for this branch yet.
+                    </p>
+                  )
                 ) : (
                   <ul className="divide-y divide-[#E2E2DF]">
                     {inventoryData.items.map((item) => (

@@ -3,7 +3,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.dependencies import get_current_user, require_roles
+from app.core.dependencies import require_roles
 from app.db.session import get_db
 from app.models.core import User
 from app.models.enums import UserRole
@@ -56,7 +56,14 @@ async def get_pending_approvals(
 @router.get("/{payment_id}/receipt", response_model=DigitalReceiptResponse)
 async def get_receipt(
     payment_id: UUID,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(
+        require_roles(
+            UserRole.CUSTOMER,
+            UserRole.FRONT_DESK,
+            UserRole.BRANCH_MANAGER,
+            UserRole.SUPER_ADMIN,
+        )
+    ),
     db: AsyncSession = Depends(get_db),
 ) -> DigitalReceiptResponse:
     return await get_payment_receipt(db, current_user, payment_id)

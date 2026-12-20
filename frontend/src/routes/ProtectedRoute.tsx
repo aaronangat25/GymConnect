@@ -12,7 +12,7 @@ export interface ProtectedRouteProps {
 }
 
 export function ProtectedRoute({ allowedRoles, children }: ProtectedRouteProps) {
-  const { user, isLoading } = useAuth();
+  const { user, isLoading, isLoggingOut } = useAuth();
   const location = useLocation();
 
   if (isLoading) {
@@ -26,6 +26,10 @@ export function ProtectedRoute({ allowedRoles, children }: ProtectedRouteProps) 
         </div>
       </div>
     );
+  }
+
+  if (isLoggingOut) {
+    return <Navigate to="/" replace />;
   }
 
   if (!user) {

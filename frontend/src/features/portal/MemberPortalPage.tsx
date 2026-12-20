@@ -195,19 +195,34 @@ export function MemberPortalPage({ initialTab = "overview" }: MemberPortalPagePr
   }, [currentMembership, hasActiveMembership]);
 
   const kpis = useMemo(() => {
-    const statusLabel = currentMembership
-      ? currentMembership.status.toUpperCase()
-      : "NO PLAN";
-    const statusDetail = currentMembership
-      ? currentMembership.plan_name
-      : "Subscribe below to unlock QR access";
+    const isInitialLoading = loading && portal === null;
+    const isLoadFailed = !loading && portal === null && loadError !== null;
 
-    const daysValue = currentMembership
-      ? `${currentMembership.days_remaining}d`
-      : "0d";
-    const daysDetail = currentMembership
-      ? `Expires ${formatManilaDate(currentMembership.end_date)}`
-      : "No active billing cycle";
+    const statusLabel = isInitialLoading
+      ? "Loading..."
+      : currentMembership
+        ? currentMembership.status.toUpperCase()
+        : isLoadFailed
+          ? "Unavailable"
+          : "NO PLAN";
+    const statusDetail = isInitialLoading
+      ? "Checking your active plan..."
+      : currentMembership
+        ? currentMembership.plan_name
+        : isLoadFailed
+          ? "Unable to fetch membership status"
+          : "Subscribe below to unlock QR access";
+
+    const daysValue = isInitialLoading
+      ? "—"
+      : currentMembership
+        ? `${currentMembership.days_remaining}d`
+        : "0d";
+    const daysDetail = isInitialLoading
+      ? "Syncing billing cycle..."
+      : currentMembership
+        ? `Expires ${formatManilaDate(currentMembership.end_date)}`
+        : "No active billing cycle";
 
     const accessValue = currentMembership
       ? currentMembership.access_scope === "all_branches"
@@ -242,7 +257,7 @@ export function MemberPortalPage({ initialTab = "overview" }: MemberPortalPagePr
         detail: "Receipts, freeze updates & pickups",
       },
     ];
-  }, [currentMembership, unreadCount, user?.branch_name]);
+  }, [currentMembership, loadError, loading, portal, unreadCount, user?.branch_name]);
 
   const handleOpenSubscribe = useCallback((planId: string | null = null) => {
     setPreselectedPlanId(planId);

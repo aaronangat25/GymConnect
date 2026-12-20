@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     jwt_secret: str = _DEV_JWT_SECRET
     qr_hmac_secret: str = _DEV_QR_HMAC_SECRET
     payment_webhook_secret: str = ""
-    jwt_algorithm: str = "HS256"
+    jwt_algorithm: Literal["HS256", "HS384", "HS512"] = "HS256"
     access_token_expire_minutes: int = 15
     refresh_token_expire_days: int = 7
 
@@ -75,6 +75,8 @@ class Settings(BaseSettings):
                 )
             if not self.cookie_secure:
                 raise ValueError("COOKIE_SECURE must be true in production.")
+            if any(origin.strip() == "*" for origin in self.cors_origins):
+                raise ValueError("CORS_ORIGINS cannot contain '*' in production.")
         return self
 
 

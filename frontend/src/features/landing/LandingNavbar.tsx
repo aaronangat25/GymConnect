@@ -88,8 +88,9 @@ export function LandingNavbar({
 
   async function handleLogout(): Promise<void> {
     setDrawerOpen(false);
+    const logoutPromise = logout();
     navigate("/", { replace: true });
-    await logout();
+    await logoutPromise;
   }
 
   return (

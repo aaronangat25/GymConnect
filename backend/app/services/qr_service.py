@@ -37,15 +37,18 @@ QR_TTL_SECONDS = 60
 QR_GENERATE_LIMIT = 6
 QR_VALIDATE_LIMIT = 120
 RATE_WINDOW = timedelta(seconds=60)
+MAX_OFFLINE_AGE = timedelta(hours=72)
 
 _generate_timestamps: dict[UUID, deque[datetime]] = defaultdict(deque)
 _validate_timestamps: dict[UUID, deque[datetime]] = defaultdict(deque)
+_consumed_offline_token_hashes: dict[str, int] = {}
 
 
 def reset_qr_rate_limiters_for_tests() -> None:
-    """Clear in-memory QR sliding-window rate limiters between test runs."""
+    """Clear in-memory QR sliding-window rate limiters and replay cache between test runs."""
     _generate_timestamps.clear()
     _validate_timestamps.clear()
+    _consumed_offline_token_hashes.clear()
 
 
 def _as_utc(dt: datetime) -> datetime:
@@ -71,11 +74,26 @@ def _enforce_window(
     now: datetime,
     message: str,
 ) -> None:
-    window = buckets[key]
     cutoff = now - RATE_WINDOW
-    while window and window[0] <= cutoff:
-        window.popleft()
-    if len(window) >= limit:
+    # Prune drained keys to prevent unbounded memory growth.
+    if len(buckets) > 1024:
+        stale_keys = [
+            bucket_key
+            for bucket_key, bucket in buckets.items()
+            if not bucket or bucket[-1] <= cutoff
+        ]
+        for bucket_key in stale_keys:
+            del buckets[bucket_key]
+
+    window = buckets.get(key)
+    if window is not None:
+        while window and window[0] <= cutoff:
+            window.popleft()
+        if not window:
+            del buckets[key]
+            window = None
+
+    if window is not None and len(window) >= limit:
         retry_after = max(1, int((window[0] + RATE_WINDOW - now).total_seconds()) + 1)
         raise AppError(
             status_code=429,
@@ -83,7 +101,19 @@ def _enforce_window(
             message=message,
             details={"retry_after_seconds": retry_after},
         )
+    if window is None:
+        window = deque()
+        buckets[key] = window
     window.append(now)
+
+
+def _prune_consumed_offline_tokens(now: datetime) -> None:
+    cutoff_ts = int((now - MAX_OFFLINE_AGE).timestamp())
+    expired_hashes = [
+        digest for digest, exp_ts in _consumed_offline_token_hashes.items() if exp_ts < cutoff_ts
+    ]
+    for digest in expired_hashes:
+        del _consumed_offline_token_hashes[digest]
 
 
 def enforce_qr_generate_rate_limit(user_id: UUID, now: datetime | None = None) -> None:
@@ -442,6 +472,8 @@ async def validate_qr_scan(
     if not membership.plan.is_walk_in or payload.direction == "exit":
         membership.current_qr_token = None
         membership.qr_expires_at = None
+        _prune_consumed_offline_tokens(now)
+        _consumed_offline_token_hashes[token_hash] = exp_ts
 
     access_log = AccessLog(
         membership_id=membership.id,
@@ -700,6 +732,7 @@ async def sync_offline_scans(
 
     branch = await _get_active_branch(db, scoped_branch_id)
     now = datetime.now(UTC)
+    _prune_consumed_offline_tokens(now)
 
     ordered_events = sorted(payload.events, key=lambda item: _as_utc(item.scanned_at))
     results: list[OfflineSyncEventResult] = []
@@ -707,6 +740,7 @@ async def sync_offline_scans(
     duplicate_count = 0
     conflict_count = 0
     seen_in_batch: set[UUID] = set()
+    seen_token_hashes: set[str] = set()
 
     for event in ordered_events:
         if event.client_event_id in seen_in_batch:
@@ -752,13 +786,20 @@ async def sync_offline_scans(
 
         verified_membership_id: UUID | None = None
         token_valid = False
+        token_expired = False
+        token_exp_ts: int | None = None
+        token_hash: str | None = None
         if event.token:
-            parsed = parse_and_verify_qr_token(event.token)
+            cleaned_event_token = event.token.strip()
+            parsed = parse_and_verify_qr_token(cleaned_event_token)
             if parsed is not None:
-                parsed_mid = parsed[0]
+                parsed_mid, parsed_exp_ts = parsed
                 if event.membership_id is None or event.membership_id == parsed_mid:
                     verified_membership_id = parsed_mid
+                    token_exp_ts = parsed_exp_ts
+                    token_hash = hash_token(cleaned_event_token)
                     token_valid = True
+                    token_expired = parsed_exp_ts < int(event_scanned_at.timestamp())
 
         membership: Membership | None = None
         if verified_membership_id is not None:
@@ -782,17 +823,35 @@ async def sync_offline_scans(
             final_deny_reason = "FUTURE_TIMESTAMP"
             status_label = "conflict"
             note = "Offline scan timestamp is more than 5 minutes in the future."
+        elif event_scanned_at < now - MAX_OFFLINE_AGE:
+            final_result = ScanResult.DENY
+            final_deny_reason = "OFFLINE_EVENT_TOO_OLD"
+            status_label = "conflict"
+            note = "Offline scan timestamp exceeds the maximum 72-hour sync window."
         elif event.scan_result == ScanResult.ALLOW:
-            if not token_valid:
+            if not token_valid or token_hash is None or token_exp_ts is None:
                 final_result = ScanResult.DENY
                 final_deny_reason = "INVALID_OFFLINE_TOKEN"
                 status_label = "conflict"
                 note = "Offline allow event is missing or failed QR signature verification."
+            elif token_expired:
+                final_result = ScanResult.DENY
+                final_deny_reason = "TOKEN_EXPIRED"
+                status_label = "conflict"
+                note = "Offline QR token was already expired at scan time."
             elif membership is None:
                 final_result = ScanResult.DENY
                 final_deny_reason = "MEMBERSHIP_NOT_FOUND"
                 status_label = "conflict"
                 note = "Membership record no longer exists on server."
+            elif (
+                token_hash in seen_token_hashes
+                or token_hash in _consumed_offline_token_hashes
+            ):
+                final_result = ScanResult.DENY
+                final_deny_reason = "TOKEN_REUSED"
+                status_label = "conflict"
+                note = "QR token was already consumed by another scan event."
             elif membership.status == MembershipStatus.FROZEN:
                 final_result = ScanResult.DENY
                 final_deny_reason = "MEMBERSHIP_FROZEN"
@@ -840,6 +899,11 @@ async def sync_offline_scans(
                 else:
                     membership.is_inside = False
                     membership.current_branch_id = None
+                seen_token_hashes.add(token_hash)
+                _consumed_offline_token_hashes[token_hash] = token_exp_ts
+                if membership.current_qr_token == token_hash:
+                    membership.current_qr_token = None
+                    membership.qr_expires_at = None
 
         access_log = AccessLog(
             membership_id=membership.id if membership else None,

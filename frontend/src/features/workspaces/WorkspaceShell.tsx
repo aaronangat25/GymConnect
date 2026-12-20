@@ -60,8 +60,9 @@ export function WorkspaceShell({
   const [resetModalOpen, setResetModalOpen] = useState<boolean>(false);
 
   async function handleSignOut(): Promise<void> {
+    const logoutPromise = logout();
     navigate("/", { replace: true });
-    await logout();
+    await logoutPromise;
   }
 
   const branchBadgeLabel =

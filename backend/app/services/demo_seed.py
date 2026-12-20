@@ -3,7 +3,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import hash_password
@@ -54,6 +54,11 @@ BRANCH_IDS: dict[str, UUID] = {
 
 async def clear_all_operational_data(db: AsyncSession) -> None:
     """Remove all records in FK-safe dependency order inside an active transaction."""
+    bind = db.get_bind()
+    if bind is not None and bind.dialect.name == "postgresql":
+        await db.execute(
+            text("SELECT set_config('gymconnect.allow_demo_reset', 'true', true)")
+        )
     for model in (
         AuditLog,
         MemberFeedback,

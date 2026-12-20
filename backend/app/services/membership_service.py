@@ -342,7 +342,7 @@ async def lookup_memberships(
             )
 
     cleaned_query = q.strip() if q else ""
-    is_bulk_browse = len(cleaned_query) < 2
+    parsed_uuid: UUID | None = None
     if cleaned_query:
         escaped_pattern = f"%{_escape_ilike(cleaned_query)}%"
         search_filters = [
@@ -377,14 +377,21 @@ async def lookup_memberships(
     for membership, plan, branch, user in paged_rows:
         raw_email = user.email if user else None
         raw_phone = user.phone if user else membership.client_contact
-        should_mask = (
-            is_bulk_browse
-            and current_user.role != UserRole.SUPER_ADMIN
+        is_exact_membership_match = parsed_uuid is not None and membership.id == parsed_uuid
+        is_exact_email_match = bool(
+            cleaned_query
+            and "@" in cleaned_query
+            and raw_email is not None
+            and raw_email.lower() == cleaned_query.lower()
+        )
+        is_cross_branch = (
+            current_user.role != UserRole.SUPER_ADMIN
             and scoped_branch_id is not None
             and membership.home_branch_id != scoped_branch_id
-            and not (
-                membership.is_inside and membership.current_branch_id == scoped_branch_id
-            )
+            and membership.current_branch_id != scoped_branch_id
+        )
+        should_mask = is_cross_branch and not (
+            is_exact_membership_match or is_exact_email_match
         )
         items.append(
             MemberLookupItem(

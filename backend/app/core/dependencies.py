@@ -95,4 +95,8 @@ def require_branch_scope(current_user: User, target_branch_id: UUID | None) -> U
             )
         return current_user.branch_id
 
-    return target_branch_id
+    raise AppError(
+        status_code=403,
+        code="FORBIDDEN_ROLE",
+        message="You do not have permission to access branch-scoped data.",
+    )

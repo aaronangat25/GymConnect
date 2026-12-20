@@ -1644,6 +1644,7 @@ async def update_admin_staff(
         old_value.update(
             {
                 "specialty": coach_profile.specialty,
+                "bio": coach_profile.bio,
                 "certifications": coach_profile.certifications,
                 "hourly_rate_php": str(coach_profile.hourly_rate_php),
                 "coach_profile_active": coach_profile.is_active,
@@ -1742,6 +1743,7 @@ async def update_admin_staff(
         new_value.update(
             {
                 "specialty": coach_profile.specialty,
+                "bio": coach_profile.bio,
                 "certifications": coach_profile.certifications,
                 "hourly_rate_php": str(coach_profile.hourly_rate_php),
                 "coach_profile_active": coach_profile.is_active,
@@ -1754,7 +1756,7 @@ async def update_admin_staff(
         and old_hourly_rate is not None
         and old_hourly_rate != str(coach_profile.hourly_rate_php)
     )
-    if old_value == new_value and not ("bio" in fields_set and payload.bio is not None):
+    if old_value == new_value:
         raise AppError(
             status_code=400,
             code="NO_CHANGES_PROVIDED",
