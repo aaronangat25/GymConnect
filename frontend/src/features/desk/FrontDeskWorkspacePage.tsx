@@ -305,7 +305,9 @@ export function FrontDeskWorkspacePage({
               />
             ) : null}
 
-            {activeTab === "freezes" ? <FreezeApprovalPanel /> : null}
+            {activeTab === "freezes" ? (
+              <FreezeApprovalPanel branchId={scopedBranchId} />
+            ) : null}
           </div>
         }
       />

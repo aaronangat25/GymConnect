@@ -8,7 +8,11 @@ import { formatManilaDate } from "../../lib/format";
 import type { FreezeListItem } from "../../schemas/portal";
 import { StatusBadge } from "../portal/StatusBadge";
 
-export function FreezeApprovalPanel() {
+export interface FreezeApprovalPanelProps {
+  branchId?: string;
+}
+
+export function FreezeApprovalPanel({ branchId }: FreezeApprovalPanelProps = {}) {
   const { accessToken } = useAuth();
   const [freezes, setFreezes] = useState<FreezeListItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -21,7 +25,7 @@ export function FreezeApprovalPanel() {
     setLoading(true);
     setErrorMessage(null);
     try {
-      const data = await fetchBranchFreezes(accessToken);
+      const data = await fetchBranchFreezes(accessToken, undefined, branchId);
       setFreezes(data);
     } catch (error) {
       if (error instanceof ApiError) {
@@ -32,7 +36,7 @@ export function FreezeApprovalPanel() {
     } finally {
       setLoading(false);
     }
-  }, [accessToken]);
+  }, [accessToken, branchId]);
 
   useEffect(() => {
     void loadFreezes();

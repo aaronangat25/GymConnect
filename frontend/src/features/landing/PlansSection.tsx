@@ -39,7 +39,7 @@ export function PlansSection({ plans, loading, onSelectPlan }: PlansSectionProps
 
   function computeSavings(plan: MembershipPlan): number | null {
     if (!monthlyBaseline || plan.duration_days <= 30) return null;
-    const months = plan.duration_days / 30;
+    const months = Math.max(1, Math.floor(plan.duration_days / 30));
     const expected = Math.round(monthlyBaseline * months);
     const diff = expected - plan.price_php;
     return diff > 0 ? diff : null;
@@ -129,7 +129,7 @@ export function PlansSection({ plans, loading, onSelectPlan }: PlansSectionProps
             recurringPlans.map((plan, idx) => {
               const savings = computeSavings(plan);
               const perMonthRate = Math.round(
-                plan.price_php / Math.max(1, plan.duration_days / 30),
+                plan.price_php / Math.max(1, Math.floor(plan.duration_days / 30)),
               );
               const isFeatured = plan.duration_days === 90 || plan.duration_days === 365;
               const isPrimaryPlan = plan.duration_days === 90;

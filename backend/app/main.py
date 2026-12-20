@@ -5,6 +5,8 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
+from app.routers.admin import router as admin_router
+from app.routers.ai import router as ai_router
 from app.routers.auth import router as auth_router
 from app.routers.coaching import router as coaching_router
 from app.routers.commerce import router as commerce_router
@@ -51,6 +53,8 @@ def create_app() -> FastAPI:
     app.include_router(qr_router, prefix=settings.api_v1_prefix)
     app.include_router(coaching_router, prefix=settings.api_v1_prefix)
     app.include_router(commerce_router, prefix=settings.api_v1_prefix)
+    app.include_router(ai_router, prefix=settings.api_v1_prefix)
+    app.include_router(admin_router, prefix=settings.api_v1_prefix)
     return app
 
 

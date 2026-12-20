@@ -27,11 +27,15 @@ export interface ApiRequestOptions extends RequestInit {
   accessToken?: string | null;
 }
 
-export async function apiRequest<T>(
+export async function apiRequest<
+  TOutput,
+  TDef extends z.ZodTypeDef = z.ZodTypeDef,
+  TInput = TOutput,
+>(
   path: string,
-  schema: z.ZodType<T>,
+  schema: z.ZodType<TOutput, TDef, TInput>,
   init: ApiRequestOptions = {},
-): Promise<T> {
+): Promise<TOutput> {
   const { accessToken, ...fetchInit } = init;
   const headers = new Headers(fetchInit.headers);
   if (fetchInit.body !== undefined && !headers.has("Content-Type")) {

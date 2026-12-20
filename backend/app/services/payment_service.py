@@ -616,6 +616,13 @@ async def decide_payment_approval(
 
     require_branch_scope(current_user, payment_peek.branch_id)
 
+    if payment_peek.discount_amount_php <= 0 and payment_peek.discount_reason is None:
+        raise AppError(
+            status_code=400,
+            code="APPROVAL_NOT_REQUIRED",
+            message="This payment does not have a pending discount or refund approval request.",
+        )
+
     linked_order: Order | None = None
     restored_inventory = False
     if payment_peek.reference_type in {PaymentRefType.ORDER, PaymentRefType.POS_BUNDLE}:
@@ -651,6 +658,15 @@ async def decide_payment_approval(
             status_code=404,
             code="PAYMENT_NOT_FOUND",
             message="Payment record was not found.",
+        )
+
+    if payment.discount_amount_php <= 0 and payment.discount_reason is None:
+        if restored_inventory:
+            await db.rollback()
+        raise AppError(
+            status_code=400,
+            code="APPROVAL_NOT_REQUIRED",
+            message="This payment does not have a pending discount or refund approval request.",
         )
 
     old_value = {
@@ -712,7 +728,15 @@ async def decide_payment_approval(
                     )
         payment.approved_by = current_user.id
     else:
-        if payment.status not in {PaymentStatus.PENDING, PaymentStatus.PAID}:
+        if payment.status == PaymentStatus.PAID:
+            if restored_inventory:
+                await db.rollback()
+            raise AppError(
+                status_code=409,
+                code="ALREADY_PAID",
+                message="Already-paid payments cannot be rejected via discount approval.",
+            )
+        if payment.status != PaymentStatus.PENDING:
             if restored_inventory:
                 await db.rollback()
             raise AppError(
@@ -720,28 +744,20 @@ async def decide_payment_approval(
                 code="PAYMENT_NOT_APPROVABLE",
                 message=f"Cannot reject payment in '{payment.status.value}' status.",
             )
-        if payment.status == PaymentStatus.PENDING:
-            payment.status = PaymentStatus.FAILED
-            if payment.reference_type in {PaymentRefType.ORDER, PaymentRefType.POS_BUNDLE}:
-                if linked_order is not None and linked_order.order_status == OrderStatus.PENDING:
-                    linked_order.order_status = OrderStatus.CANCELLED
-            elif payment.reference_type == PaymentRefType.MEMBERSHIP:
-                membership = (
-                    await db.execute(
-                        select(Membership)
-                        .where(Membership.id == payment.reference_id)
-                        .with_for_update()
-                    )
-                ).scalar_one_or_none()
-                if membership is not None and membership.status == MembershipStatus.PENDING:
-                    membership.status = MembershipStatus.CANCELLED
-        elif restored_inventory:
-            await db.rollback()
-            raise AppError(
-                status_code=409,
-                code="PAYMENT_STATE_CHANGED",
-                message="Payment status changed concurrently. Please retry.",
-            )
+        payment.status = PaymentStatus.FAILED
+        if payment.reference_type in {PaymentRefType.ORDER, PaymentRefType.POS_BUNDLE}:
+            if linked_order is not None and linked_order.order_status == OrderStatus.PENDING:
+                linked_order.order_status = OrderStatus.CANCELLED
+        elif payment.reference_type == PaymentRefType.MEMBERSHIP:
+            membership = (
+                await db.execute(
+                    select(Membership)
+                    .where(Membership.id == payment.reference_id)
+                    .with_for_update()
+                )
+            ).scalar_one_or_none()
+            if membership is not None and membership.status == MembershipStatus.PENDING:
+                membership.status = MembershipStatus.CANCELLED
         payment.approved_by = current_user.id
 
     write_audit_log(

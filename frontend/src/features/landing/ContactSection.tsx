@@ -91,7 +91,7 @@ export function ContactSection({
   }
 
   return (
-    <section id="contact" className="bg-[#F5F5F4] pb-10 pt-20 text-[#111111] sm:pt-24">
+    <section id="contact" className="bg-[#F5F5F4] pb-24 pt-20 text-[#111111] sm:pt-24">
       <div className="mx-auto max-w-7xl px-5 sm:px-8">
         <div className="grid gap-8 lg:grid-cols-12 lg:items-start">
           {/* Left Column: Clean Contact Info & Desk Channels */}

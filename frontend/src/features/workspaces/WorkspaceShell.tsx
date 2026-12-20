@@ -3,7 +3,6 @@ import {
   Bell,
   Building2,
   CheckCircle2,
-  Clock,
   KeyRound,
   LogOut,
   Menu,
@@ -26,14 +25,6 @@ export interface WorkspaceNavItem {
   badge?: number;
 }
 
-export interface WorkspaceRoadmapModule {
-  phase: string;
-  title: string;
-  endpointHint: string;
-  description: string;
-  statusLabel: string;
-}
-
 export interface WorkspaceKpiCard {
   label: string;
   value: string;
@@ -49,7 +40,6 @@ export interface WorkspaceShellProps {
   onSelectNav?: (id: string) => void;
   showSessionBanner?: boolean;
   kpis?: readonly WorkspaceKpiCard[];
-  roadmapModules?: readonly WorkspaceRoadmapModule[];
   extraContent?: ReactNode;
 }
 
@@ -62,7 +52,6 @@ export function WorkspaceShell({
   onSelectNav,
   showSessionBanner = true,
   kpis = [],
-  roadmapModules = [],
   extraContent,
 }: WorkspaceShellProps) {
   const { user, demoMode, logout } = useAuth();
@@ -398,53 +387,6 @@ export function WorkspaceShell({
             ) : null}
 
             {extraContent}
-
-            {/* Phase 3–6 Module Roadmap Grid */}
-            {roadmapModules.length > 0 ? (
-              <section aria-label="Operational module roadmap" className="space-y-5 pt-2">
-                <div className="flex flex-wrap items-end justify-between gap-2 border-b border-[#E2E2DF] pb-4">
-                  <div>
-                    <p className="text-xs text-[#5F5F5C]">(Workflow Modules)</p>
-                    <h2 className="mt-1.5 text-2xl font-medium tracking-[-0.025em] text-[#111111]">
-                      Scheduled Phase 3–6 operational tools.
-                    </h2>
-                  </div>
-                  <span className="text-xs text-[#5F5F5C]">Phase 2 Auth &amp; RBAC shell active</span>
-                </div>
-
-                <div className="grid gap-4 md:grid-cols-2">
-                  {roadmapModules.map((mod) => (
-                    <article
-                      key={mod.title}
-                      className="flex min-w-0 flex-col justify-between rounded-2xl border border-[#E2E2DF] bg-white p-6"
-                    >
-                      <div>
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="rounded-full border border-[#E2E2DF] bg-[#F5F5F4] px-3 py-0.5 text-xs font-medium text-[#111111]">
-                            {mod.phase}
-                          </span>
-                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5F5F5C]">
-                            <Clock className="h-3.5 w-3.5 text-[#FF5A1F]" aria-hidden="true" />
-                            {mod.statusLabel}
-                          </span>
-                        </div>
-
-                        <h3 className="mt-4 text-base font-medium tracking-[-0.015em] text-[#111111]">
-                          {mod.title}
-                        </h3>
-                        <p className="mt-2 text-sm leading-relaxed text-[#5F5F5C]">
-                          {mod.description}
-                        </p>
-                      </div>
-
-                      <div className="mt-5 border-t border-[#E2E2DF] pt-3.5">
-                        <span className="text-xs text-[#5F5F5C]">{mod.endpointHint}</span>
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              </section>
-            ) : null}
           </main>
         </div>
       </div>
