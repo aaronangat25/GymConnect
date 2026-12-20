@@ -26,6 +26,7 @@ export interface AuthContextValue {
   user: UserProfile | null;
   accessToken: string | null;
   isLoading: boolean;
+  isLoggingOut: boolean;
   demoMode: boolean;
   apiHealth: HealthResponse | null;
   healthError: boolean;
@@ -42,6 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoggingOut, setIsLoggingOut] = useState<boolean>(false);
   const [apiHealth, setApiHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState<boolean>(false);
 
@@ -97,6 +99,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (payload: LoginPayload): Promise<UserProfile> => {
     const response = await loginUser(payload);
+    setIsLoggingOut(false);
     setAccessToken(response.access_token);
     setUser(response.user);
     return response.user;
@@ -105,6 +108,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const register = useCallback(
     async (payload: RegisterPayload): Promise<UserProfile> => {
       const response = await registerUser(payload);
+      setIsLoggingOut(false);
       setAccessToken(response.access_token);
       setUser(response.user);
       return response.user;
@@ -113,14 +117,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(async (): Promise<void> => {
+    setIsLoggingOut(true);
+    setAccessToken(null);
+    setUser(null);
     try {
       await logoutUser();
     } catch {
       // Clear local memory state even if the cookie was already expired.
     } finally {
       await clearAllKioskOfflineData();
-      setAccessToken(null);
-      setUser(null);
+      setIsLoggingOut(false);
     }
   }, []);
 
@@ -139,6 +145,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       accessToken,
       isLoading,
+      isLoggingOut,
       demoMode: apiHealth?.demo_mode ?? false,
       apiHealth,
       healthError,
@@ -152,6 +159,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       accessToken,
       isLoading,
+      isLoggingOut,
       apiHealth,
       healthError,
       login,

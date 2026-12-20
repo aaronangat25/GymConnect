@@ -89,6 +89,27 @@ function FormattedReplyBody({ content }: { content: string }) {
     if (trimmed.length === 0) {
       return;
     }
+    if (/^(?:\*{3,}|-{3,}|_{3,})$/.test(trimmed)) {
+      blocks.push(<hr key={`hr-${index}`} className="my-2 border-[#E2E2DF]" />);
+      return;
+    }
+    const headingMatch = /^(#{1,4})\s+(.+)$/.exec(trimmed);
+    if (headingMatch) {
+      const level = headingMatch[1]?.length ?? 3;
+      const headingText = headingMatch[2]?.trim() ?? "";
+      const HeadingTag = level <= 2 ? "h3" : "h4";
+      blocks.push(
+        <HeadingTag
+          key={`h-${index}`}
+          className={`font-semibold leading-snug text-[#111111] ${
+            level <= 2 ? "pt-1 text-[13.5px]" : "pt-0.5 text-[13px]"
+          }`}
+        >
+          {renderInlineBold(headingText)}
+        </HeadingTag>,
+      );
+      return;
+    }
     blocks.push(
       <p key={`p-${index}`} className="leading-relaxed">
         {renderInlineBold(trimmed)}

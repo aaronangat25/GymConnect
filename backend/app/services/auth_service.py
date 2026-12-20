@@ -1,3 +1,4 @@
+from collections import defaultdict, deque
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, or_, select, update
@@ -16,6 +17,109 @@ from app.models.core import Branch, RefreshToken, User
 from app.models.enums import UserRole, UserStatus
 from app.models.system import Notification
 from app.schemas.auth import AuthTokenResponse, RegisterRequest, UserProfile
+
+AUTH_RATE_WINDOW = timedelta(seconds=60)
+AUTH_LOGIN_IP_LIMIT = 20
+AUTH_LOGIN_ID_LIMIT = 10
+AUTH_REGISTER_IP_LIMIT = 10
+AUTH_REFRESH_IP_LIMIT = 30
+
+_login_ip_buckets: dict[str, deque[datetime]] = defaultdict(deque)
+_login_id_buckets: dict[str, deque[datetime]] = defaultdict(deque)
+_register_ip_buckets: dict[str, deque[datetime]] = defaultdict(deque)
+_refresh_ip_buckets: dict[str, deque[datetime]] = defaultdict(deque)
+_DUMMY_PASSWORD_HASH = hash_password("dummy-timing-shield-never-matches-0000")
+
+
+def reset_auth_rate_limiter_for_tests() -> None:
+    """Clear in-memory auth sliding-window rate limiters between test runs."""
+    _login_ip_buckets.clear()
+    _login_id_buckets.clear()
+    _register_ip_buckets.clear()
+    _refresh_ip_buckets.clear()
+
+
+def _enforce_auth_window(
+    buckets: dict[str, deque[datetime]],
+    key: str,
+    limit: int,
+    now: datetime,
+    message: str,
+) -> None:
+    cutoff = now - AUTH_RATE_WINDOW
+    if len(buckets) > 1024:
+        stale_keys = [
+            bucket_key
+            for bucket_key, bucket in buckets.items()
+            if not bucket or bucket[-1] <= cutoff
+        ]
+        for bucket_key in stale_keys:
+            del buckets[bucket_key]
+
+    window = buckets.get(key)
+    if window is not None:
+        while window and window[0] <= cutoff:
+            window.popleft()
+        if not window:
+            del buckets[key]
+            window = None
+
+    if window is not None and len(window) >= limit:
+        retry_after = max(1, int((window[0] + AUTH_RATE_WINDOW - now).total_seconds()) + 1)
+        raise AppError(
+            status_code=429,
+            code="RATE_LIMITED",
+            message=message,
+            details={"retry_after_seconds": retry_after},
+        )
+    if window is None:
+        window = deque()
+        buckets[key] = window
+    window.append(now)
+
+
+def enforce_login_rate_limit(
+    client_ip: str,
+    identifier: str,
+    now: datetime | None = None,
+) -> None:
+    current = now or datetime.now(UTC)
+    _enforce_auth_window(
+        _login_ip_buckets,
+        client_ip,
+        AUTH_LOGIN_IP_LIMIT,
+        current,
+        "Too many login attempts from this network. Please try again in a minute.",
+    )
+    normalized_id = identifier.strip().lower()
+    if normalized_id:
+        _enforce_auth_window(
+            _login_id_buckets,
+            normalized_id,
+            AUTH_LOGIN_ID_LIMIT,
+            current,
+            "Too many login attempts for this account. Please try again in a minute.",
+        )
+
+
+def enforce_register_rate_limit(client_ip: str, now: datetime | None = None) -> None:
+    _enforce_auth_window(
+        _register_ip_buckets,
+        client_ip,
+        AUTH_REGISTER_IP_LIMIT,
+        now or datetime.now(UTC),
+        "Too many registration attempts. Please try again in a minute.",
+    )
+
+
+def enforce_refresh_rate_limit(client_ip: str, now: datetime | None = None) -> None:
+    _enforce_auth_window(
+        _refresh_ip_buckets,
+        client_ip,
+        AUTH_REFRESH_IP_LIMIT,
+        now or datetime.now(UTC),
+        "Too many session refresh requests. Please try again in a minute.",
+    )
 
 
 def _as_utc(dt: datetime) -> datetime:
@@ -170,7 +274,14 @@ async def authenticate_user(
         )
     )
     user = result.scalar_one_or_none()
-    if user is None or not verify_password(password, user.password_hash):
+    if user is None:
+        verify_password(password, _DUMMY_PASSWORD_HASH)
+        raise AppError(
+            status_code=401,
+            code="INVALID_CREDENTIALS",
+            message="Invalid email/phone or password.",
+        )
+    if not verify_password(password, user.password_hash):
         raise AppError(
             status_code=401,
             code="INVALID_CREDENTIALS",

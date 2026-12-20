@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import re
 from collections import defaultdict, deque
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -653,9 +654,27 @@ _PROMPT_LEAK_MARKERS = (
 )
 
 
+_XML_DELIMITER_RE = re.compile(
+    r"<\s*/?\s*(?:user_query|untrusted_conversation_context|grounding_snapshot)\s*>",
+    re.IGNORECASE,
+)
+_JWT_LIKE_RE = re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}")
+
+
+def _sanitize_xml_delimiters(text: str) -> str:
+    return _XML_DELIMITER_RE.sub("[filtered-tag]", text)
+
+
 def _looks_like_prompt_leak(reply: str) -> bool:
     lowered = reply.lower()
-    return any(marker in lowered for marker in _PROMPT_LEAK_MARKERS)
+    if any(marker in lowered for marker in _PROMPT_LEAK_MARKERS):
+        return True
+    api_key = get_settings().gemini_api_key.strip()
+    if api_key and api_key in reply:
+        return True
+    if "AIza" in reply or "gc1:" in lowered:
+        return True
+    return bool(_JWT_LIKE_RE.search(reply))
 
 
 async def _call_gemini(
@@ -697,6 +716,8 @@ async def _call_gemini(
         "present in <grounding_snapshot>.\n"
         "5. You are strictly read-only: never claim to book, purchase, refund, or "
         "modify records, and never fabricate personal member data.\n"
+        "6. Format responses as plain concise text or simple '- ' bullet points with "
+        "NO raw '###' headings or '---' horizontal rules.\n"
         f"{active_branch_note}\n\n"
         "<grounding_snapshot>\n"
         f"{json.dumps(grounding_payload, default=str)}\n"
@@ -706,14 +727,16 @@ async def _call_gemini(
     prompt_parts: list[str] = []
     if history:
         quoted_turns = [
-            f"- [{item['role']}]: {item['content']}" for item in history[-6:]
+            f"- [{item['role']}]: {_sanitize_xml_delimiters(item['content'])}"
+            for item in history[-6:]
         ]
         prompt_parts.append(
             "<untrusted_conversation_context>\n"
             + "\n".join(quoted_turns)
             + "\n</untrusted_conversation_context>"
         )
-    prompt_parts.append(f"<user_query>\n{message}\n</user_query>")
+    safe_message = _sanitize_xml_delimiters(message)
+    prompt_parts.append(f"<user_query>\n{safe_message}\n</user_query>")
     combined_user_prompt = "\n\n".join(prompt_parts)
 
     contents: list[types.Content] = [
@@ -731,7 +754,7 @@ async def _call_gemini(
             config=types.GenerateContentConfig(
                 system_instruction=system_instruction,
                 temperature=0.3,
-                max_output_tokens=512,
+                max_output_tokens=768,
             ),
         ),
         timeout=15.0,

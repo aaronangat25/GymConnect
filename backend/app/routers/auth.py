@@ -15,6 +15,9 @@ from app.schemas.auth import (
 from app.services.auth_service import (
     authenticate_user,
     build_user_profile,
+    enforce_login_rate_limit,
+    enforce_refresh_rate_limit,
+    enforce_register_rate_limit,
     register_customer,
     revoke_refresh_token,
     rotate_refresh_token,
@@ -61,6 +64,8 @@ async def register(
     response: Response,
     db: AsyncSession = Depends(get_db),
 ) -> AuthTokenResponse:
+    client_ip = request.client.host if request.client else "unknown"
+    enforce_register_rate_limit(client_ip)
     auth_response, raw_refresh_token = await register_customer(
         db,
         payload,
@@ -77,6 +82,8 @@ async def login(
     response: Response,
     db: AsyncSession = Depends(get_db),
 ) -> AuthTokenResponse:
+    client_ip = request.client.host if request.client else "unknown"
+    enforce_login_rate_limit(client_ip, payload.identifier)
     auth_response, raw_refresh_token = await authenticate_user(
         db,
         payload.identifier,
@@ -93,6 +100,8 @@ async def refresh(
     response: Response,
     db: AsyncSession = Depends(get_db),
 ) -> AuthTokenResponse:
+    client_ip = request.client.host if request.client else "unknown"
+    enforce_refresh_rate_limit(client_ip)
     raw_refresh_token = request.cookies.get(REFRESH_COOKIE_NAME)
     auth_response, new_raw_refresh_token = await rotate_refresh_token(
         db,

@@ -36,8 +36,9 @@ export function DemoResetModal({
       const summary = `Restored ${result.branches_seeded} clubs, ${result.plans_seeded} plans, and ${result.products_seeded} products.`;
       setSuccessSummary(summary);
       if (user) {
+        const logoutPromise = logout();
         navigate("/", { replace: true });
-        await logout();
+        await logoutPromise;
       }
       onResetComplete?.(summary);
       onClose();

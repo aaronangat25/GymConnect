@@ -300,7 +300,7 @@ class AdminProductCreateRequest(BaseModel):
         cleaned = value.strip()
         if not cleaned:
             return None
-        if not cleaned.startswith(("https://", "http://", "/")):
+        if cleaned.startswith("//") or not cleaned.startswith(("https://", "http://", "/")):
             raise ValueError("image_url must start with https://, http://, or /.")
         return cleaned
 
@@ -341,7 +341,7 @@ class AdminProductUpdateRequest(BaseModel):
         cleaned = value.strip()
         if not cleaned:
             return None
-        if not cleaned.startswith(("https://", "http://", "/")):
+        if cleaned.startswith("//") or not cleaned.startswith(("https://", "http://", "/")):
             raise ValueError("image_url must start with https://, http://, or /.")
         return cleaned
 
